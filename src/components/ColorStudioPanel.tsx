@@ -234,3 +234,122 @@ export const ColorStudioPanel: React.FC = () => {
             <button
               key={c}
               type="button"
+              title={c}
+              onClick={() => setColor(c)}
+              style={{ backgroundColor: c }}
+              className="h-6 w-6 rounded border border-[#E8E1F0] transition-transform hover:scale-110"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Saved Swatch Palettes */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-[#81798F]">Saved Swatches</span>
+          <button
+            type="button"
+            onClick={() => useStudioStore.getState().addSwatchToPalette(selectedPaletteId, primaryColor)}
+            className="flex items-center gap-0.5 text-[11px] font-medium text-[#7148C9] hover:underline"
+          >
+            <Plus className="h-3 w-3" /> Save Current
+          </button>
+        </div>
+
+        <select
+          value={selectedPaletteId}
+          onChange={(e) => setSelectedPaletteId(e.target.value)}
+          className="w-full rounded border border-[#E8E1F0] bg-white px-2 py-1 text-xs"
+        >
+          {palettes.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+
+        <div className="flex flex-wrap gap-1.5">
+          {palettes
+            .find((p) => p.id === selectedPaletteId)
+            ?.colors.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                title={hex}
+                onClick={() => setColor(hex)}
+                style={{ backgroundColor: hex }}
+                className="h-7 w-7 rounded-md border border-[#E8E1F0] transition-transform hover:scale-105"
+              />
+            ))}
+        </div>
+
+        <div className="flex items-center gap-1.5 pt-1">
+          <input
+            placeholder="New palette name..."
+            value={newPaletteName}
+            onChange={(e) => setNewPaletteName(e.target.value)}
+            className="flex-1 rounded border border-[#E8E1F0] bg-[#FAF8FF] px-2 py-1 text-[11px]"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (!newPaletteName.trim()) return;
+              useStudioStore.getState().addCustomPalette(newPaletteName, harmonies.tintsAndShades);
+              setNewPaletteName('');
+            }}
+            className="rounded bg-[#E9DEFF] px-2 py-1 text-[11px] font-medium text-[#7148C9] hover:bg-[#DDD0FE]"
+          >
+            Create
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const HslSlider: React.FC<{
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  suffix: string;
+  onChange: (v: number) => void;
+}> = ({ label, min, max, value, suffix, onChange }) => (
+  <div className="flex items-center gap-2">
+    <span className="w-4 font-mono text-[10px] text-[#81798F]">{label}</span>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="studio-slider flex-1"
+    />
+    <span className="w-8 text-right font-mono text-[10px] tabular-nums">
+      {value}
+      {suffix}
+    </span>
+  </div>
+);
+
+const HarmonyRow: React.FC<{
+  label: string;
+  colors: string[];
+  onPick: (hex: string) => void;
+}> = ({ label, colors, onPick }) => (
+  <div className="flex items-center justify-between gap-2">
+    <span className="text-[11px] text-[#81798F]">{label}</span>
+    <div className="flex items-center gap-1">
+      {colors.map((c, idx) => (
+        <button
+          key={`${c}-${idx}`}
+          type="button"
+          title={c}
+          onClick={() => onPick(c)}
+          style={{ backgroundColor: c }}
+          className="h-5 w-5 rounded border border-[#E8E1F0] hover:scale-110 transition-transform"
+        />
+      ))}
+    </div>
+  </div>
+);
