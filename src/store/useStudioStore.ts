@@ -723,3 +723,366 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     });
     get().commitHistory('Change Background');
   },
+
+  resizeDocument: (width, height, scaleContent) => {
+    const { document } = get();
+    if (!document) return;
+    const nextW = Math.max(16, Math.min(8192, Math.round(width)));
+    const nextH = Math.max(16, Math.min(8192, Math.round(height)));
+    const sx = nextW / document.width;
+    const sy = nextH / document.height;
+
+    const nextLayers = document.layers.map((layer) => {
+      if (layer.type === 'raster') {
+        if (scaleContent) {
+          canvasBuffers.resizeBuffer(layer.bitmapId, nextW, nextH);
+        } else {
+          canvasBuffers.cropBuffer(layer.bitmapId, 0, 0, nextW, nextH);
+        }
+        return {
+          ...layer,
+          transform: { ...layer.transform, width: nextW, height: nextH },
+        };
+      }
+      if (!scaleContent) return layer;
+      return {
+        ...layer,
+        transform: {
+          ...layer.transform,
+          x: Math.round(layer.transform.x * sx),
+          y: Math.round(layer.transform.y * sy),
+          width: Math.max(4, Math.round(layer.transform.width * sx)),
+          height: Math.max(4, Math.round(layer.transform.height * sy)),
+        },
+      };
+    });
+
+    set({
+      document: { ...document, width: nextW, height: nextH, layers: nextLayers },
+      selection: null,
+      renderVersion: get().renderVersion + 1,
+      activeModal: 'none',
+    });
+    get().commitHistory(`Resize Canvas (${nextW}×${nextH})`);
+  },
+
+  cropDocument: (rect) => {
+    const { document } = get();
+    if (!document) return;
+    const cx = Math.max(0, Math.round(rect.x));
+    const cy = Math.max(0, Math.round(rect.y));
+    const cw = Math.max(16, Math.min(document.width - cx, Math.round(rect.width)));
+    const ch = Math.max(16, Math.min(document.height - cy, Math.round(rect.height)));
+
+    const nextLayers = document.layers.map((layer) => {
+      if (layer.type === 'raster') {
+        canvasBuffers.cropBuffer(layer.bitmapId, cx, cy, cw, ch);
+        return {
+          ...layer,
+          transform: { ...layer.transform, x: 0, y: 0, width: cw, height: ch },
+        };
+      }
+      return {
+        ...layer,
+        transform: {
+          ...layer.transform,
+          x: layer.transform.x - cx,
+          y: layer.transform.y - cy,
+        },
+      };
+    });
+
+    set({
+      document: { ...document, width: cw, height: ch, layers: nextLayers },
+      cropRect: null,
+      selection: null,
+      activeTool: 'move',
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory(`Crop (${cw}×${ch})`);
+  },
+
+  setZoom: (zoom) => set({ zoom: Math.max(0.1, Math.min(16, zoom)) }),
+  setPan: (panX, panY) => set({ panX, panY }),
+  resetViewport: (viewportWidth = 900, viewportHeight = 620) => {
+    const { document } = get();
+    if (!document) return;
+    const fit = Math.min(
+      (viewportWidth - 96) / Math.max(1, document.width),
+      (viewportHeight - 96) / Math.max(1, document.height),
+      1
+    );
+    set({ zoom: Math.max(0.15, Number(fit.toFixed(2))), panX: 0, panY: 0 });
+  },
+  setCursorPos: (cursorPos) => set({ cursorPos }),
+
+  addGuide: (orientation, position) => {
+    const { document } = get();
+    if (!document) return;
+    const guide: GuideLine = {
+      id: generateId('guide'),
+      orientation,
+      position: Math.round(position),
+    };
+    set({
+      document: { ...document, guides: [...document.guides, guide] },
+      isDirty: true,
+    });
+  },
+
+  removeGuide: (id) => {
+    const { document } = get();
+    if (!document) return;
+    set({
+      document: { ...document, guides: document.guides.filter((g) => g.id !== id) },
+      isDirty: true,
+    });
+  },
+
+  clearGuides: () => {
+    const { document } = get();
+    if (!document) return;
+    set({ document: { ...document, guides: [] }, isDirty: true });
+  },
+
+  updatePreferences: (patch) => {
+    const next = { ...get().preferences, ...patch };
+    set({ preferences: next });
+    void saveSettingToDb('preferences', next);
+  },
+
+  setActiveTool: (activeTool) => {
+    const { document } = get();
+    if (activeTool === 'crop' && document) {
+      set({
+        activeTool,
+        cropRect: { x: 0, y: 0, width: document.width, height: document.height },
+      });
+    } else {
+      set({ activeTool, cropRect: null });
+    }
+  },
+
+  setPrimaryColor: (hex) => {
+    const norm = hex.toUpperCase();
+    const recent = [norm, ...get().recentColors.filter((c) => c !== norm)].slice(0, 12);
+    set({
+      primaryColor: norm,
+      recentColors: recent,
+      shapeSettings: { ...get().shapeSettings, fillColor: norm },
+    });
+  },
+
+  setSecondaryColor: (hex) => set({ secondaryColor: hex.toUpperCase() }),
+
+  swapColors: () => {
+    const { primaryColor, secondaryColor } = get();
+    set({ primaryColor: secondaryColor, secondaryColor: primaryColor });
+  },
+
+  addSwatchToPalette: (paletteId, hex) => {
+    const norm = hex.toUpperCase();
+    const next = get().palettes.map((p) =>
+      p.id === paletteId && !p.colors.includes(norm)
+        ? { ...p, colors: [...p.colors, norm] }
+        : p
+    );
+    set({ palettes: next });
+    void saveSettingToDb('palettes', next);
+  },
+
+  addCustomPalette: (name, colors) => {
+    const next = [
+      ...get().palettes,
+      { id: generateId('pal'), name: name.trim() || 'Custom Palette', colors },
+    ];
+    set({ palettes: next });
+    void saveSettingToDb('palettes', next);
+  },
+
+  updateBrushSettings: (patch) =>
+    set({ brushSettings: { ...get().brushSettings, ...patch } }),
+
+  updateShapeSettings: (patch) =>
+    set({ shapeSettings: { ...get().shapeSettings, ...patch } }),
+
+  updateTextSettings: (patch) =>
+    set({ textSettings: { ...get().textSettings, ...patch } }),
+
+  selectLayer: (id, additive = false) => {
+    if (!additive) {
+      set({ activeLayerId: id, selectedLayerIds: [id] });
+      return;
+    }
+    const existing = get().selectedLayerIds;
+    const next = existing.includes(id) ? existing.filter((x) => x !== id) : [...existing, id];
+    set({
+      activeLayerId: id,
+      selectedLayerIds: next.length > 0 ? next : [id],
+    });
+  },
+
+  addRasterLayer: (name) => {
+    const { document } = get();
+    if (!document) return null;
+    const count = document.layers.filter((l) => l.type === 'raster').length + 1;
+    const layer = createRasterLayer(document.width, document.height, name ?? `Paint Layer ${count}`);
+    canvasBuffers.ensureBuffer(layer.bitmapId, document.width, document.height);
+    set({
+      document: { ...document, layers: [...document.layers, layer] },
+      activeLayerId: layer.id,
+      selectedLayerIds: [layer.id],
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory(`Add ${layer.name}`);
+    return layer.id;
+  },
+
+  addVectorLayer: (vector, x, y, w, h, name) => {
+    const { document } = get();
+    if (!document) return null;
+    const labelMap: Record<VectorObject['kind'], string> = {
+      rect: 'Rectangle',
+      ellipse: 'Ellipse',
+      polygon: 'Polygon',
+      line: 'Line',
+      path: 'Vector Path',
+    };
+    const count = document.layers.filter((l) => l.type === 'vector').length + 1;
+    const layer = createVectorLayer(vector, x, y, w, h, name ?? `${labelMap[vector.kind]} ${count}`);
+    set({
+      document: { ...document, layers: [...document.layers, layer] },
+      activeLayerId: layer.id,
+      selectedLayerIds: [layer.id],
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory(`Create ${layer.name}`);
+    return layer.id;
+  },
+
+  addTextLayer: (x, y, initialContent = 'Double-click or edit text') => {
+    const { document, textSettings, primaryColor } = get();
+    if (!document) return null;
+    const textObj: TextObject = {
+      content: initialContent,
+      fontFamily: textSettings.fontFamily,
+      fontSize: textSettings.fontSize,
+      fontWeight: textSettings.fontWeight,
+      fontStyle: textSettings.fontStyle,
+      letterSpacing: textSettings.letterSpacing,
+      lineHeight: textSettings.lineHeight,
+      align: textSettings.align,
+      color: primaryColor,
+      textTransform: textSettings.textTransform,
+      outlineEnabled: textSettings.outlineEnabled,
+      outlineColor: textSettings.outlineColor,
+      outlineWidth: textSettings.outlineWidth,
+    };
+    const layer = createTextLayer(
+      textObj,
+      Math.round(x),
+      Math.round(y),
+      Math.min(document.width - 40, Math.max(280, textSettings.fontSize * 9)),
+      Math.max(80, Math.round(textSettings.fontSize * textSettings.lineHeight * 1.6)),
+      `Text ${document.layers.filter((l) => l.type === 'text').length + 1}`
+    );
+    set({
+      document: { ...document, layers: [...document.layers, layer] },
+      activeLayerId: layer.id,
+      selectedLayerIds: [layer.id],
+      rightTab: 'properties',
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Add Text Layer');
+    return layer.id;
+  },
+
+  addImageLayerFromDataUrl: async (dataUrl, naturalW, naturalH, name = 'Imported Image') => {
+    const { document } = get();
+    if (!document) return null;
+    const layer = createImageLayer(dataUrl, naturalW, naturalH, document.width, document.height, name);
+    await canvasBuffers.loadFromDataUrl(layer.bitmapId, dataUrl, naturalW, naturalH);
+    set({
+      document: { ...document, layers: [...document.layers, layer] },
+      activeLayerId: layer.id,
+      selectedLayerIds: [layer.id],
+      activeTool: 'move',
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory(`Import ${name}`);
+    return layer.id;
+  },
+
+  addAdjustmentLayer: (name = 'Color Adjustment', initial = {}) => {
+    const { document } = get();
+    if (!document) return null;
+    const layer = createAdjustmentLayer(name, initial, document.width, document.height);
+    set({
+      document: { ...document, layers: [...document.layers, layer] },
+      activeLayerId: layer.id,
+      selectedLayerIds: [layer.id],
+      rightTab: 'properties',
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory(`Add ${name}`);
+    return layer.id;
+  },
+
+  renameLayer: (id, name) => {
+    const { document } = get();
+    if (!document) return;
+    set({
+      document: { ...document, layers: renameLayerInList(document.layers, id, name) },
+    });
+    get().commitHistory(`Rename Layer`);
+  },
+
+  deleteLayer: (id) => {
+    const { document, activeLayerId } = get();
+    if (!document || document.layers.length <= 1) {
+      set({ toastMessage: 'Document must have at least one layer.' });
+      return;
+    }
+    const nextLayers = deleteLayerFromList(document.layers, id);
+    const nextActive =
+      activeLayerId === id ? (nextLayers[nextLayers.length - 1]?.id ?? null) : activeLayerId;
+    set({
+      document: { ...document, layers: nextLayers },
+      activeLayerId: nextActive,
+      selectedLayerIds: nextActive ? [nextActive] : [],
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Delete Layer');
+  },
+
+  duplicateLayer: (id) => {
+    const { document } = get();
+    if (!document) return;
+    const { layers, duplicatedId, bitmapCloneMap } = duplicateLayerInList(document.layers, id);
+    for (const [newBmpId, srcBmpId] of Object.entries(bitmapCloneMap)) {
+      if (srcBmpId) canvasBuffers.cloneBuffer(srcBmpId, newBmpId);
+    }
+    set({
+      document: { ...document, layers },
+      activeLayerId: duplicatedId ?? get().activeLayerId,
+      selectedLayerIds: duplicatedId ? [duplicatedId] : get().selectedLayerIds,
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Duplicate Layer');
+  },
+
+  reorderLayer: (fromIdx, toIdx) => {
+    const { document } = get();
+    if (!document) return;
+    const nextLayers = reorderLayerInList(document.layers, fromIdx, toIdx);
+    set({
+      document: { ...document, layers: nextLayers },
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Reorder Layers');
+  },
+
+  moveLayer: (id, dir) => {
+    const { document } = get();
+    if (!document) return;
+    const nextLayers = moveLayerStep(document.layers, id, dir);
