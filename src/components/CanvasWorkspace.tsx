@@ -326,3 +326,332 @@ export const CanvasWorkspace: React.FC = () => {
       ctx.setLineDash([4 / zoom, 4 / zoom]);
       ctx.stroke();
       ctx.restore();
+    }
+
+    if (drag.mode === 'draw-shape' && drag.currentDoc) {
+      const x1 = drag.startDoc.x;
+      const y1 = drag.startDoc.y;
+      const x2 = drag.currentDoc.x;
+      const y2 = drag.currentDoc.y;
+      const minX = Math.min(x1, x2);
+      const minY = Math.min(y1, y2);
+      const sw = Math.max(2, Math.abs(x2 - x1));
+      const sh = Math.max(2, Math.abs(y2 - y1));
+      const kind =
+        activeTool === 'rect'
+          ? 'rect'
+          : activeTool === 'ellipse'
+            ? 'ellipse'
+            : activeTool === 'polygon'
+              ? 'polygon'
+              : 'line';
+      const pts =
+        kind === 'line'
+          ? [
+              { x: x1 - minX, y: y1 - minY },
+              { x: x2 - minX, y: y2 - minY },
+            ]
+          : undefined;
+      const previewVec = createVectorFromTool(kind, shapeSettings, sw, sh, pts);
+      ctx.save();
+      ctx.translate(minX, minY);
+      ctx.globalAlpha = 0.85;
+      renderVectorObject(ctx, previewVec, sw, sh);
+      ctx.strokeStyle = '#7148C9';
+      ctx.lineWidth = 1 / zoom;
+      ctx.setLineDash([4 / zoom, 4 / zoom]);
+      ctx.strokeRect(0, 0, sw, sh);
+      ctx.restore();
+    }
+
+    // 6. Pen Path in progress
+    if (penPoints.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(penPoints[0].x, penPoints[0].y);
+      for (let i = 1; i < penPoints.length; i++) {
+        ctx.lineTo(penPoints[i].x, penPoints[i].y);
+      }
+      if (hoverDoc) ctx.lineTo(hoverDoc.x, hoverDoc.y);
+      ctx.strokeStyle = '#7148C9';
+      ctx.lineWidth = 2 / zoom;
+      ctx.stroke();
+
+      penPoints.forEach((pt, idx) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, (idx === 0 ? 5.5 : 4.5) / zoom, 0, Math.PI * 2);
+        ctx.fillStyle = idx === 0 ? '#DB2777' : '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#7148C9';
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    // 7. Transform Handles on Active Layer (Move tool)
+    const activeLayer = doc.layers.find((l) => l.id === activeLayerId);
+    if (
+      activeLayer &&
+      activeLayer.visible &&
+      activeLayer.type !== 'group' &&
+      activeLayer.type !== 'adjustment' &&
+      activeTool === 'move'
+    ) {
+      const t = activeLayer.transform;
+      const { width: lw, height: lh } = getEffectiveSize(t);
+      const center = getTransformCenter(t);
+
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.rotate((t.rotation * Math.PI) / 180);
+      ctx.strokeStyle = '#7148C9';
+      ctx.lineWidth = 1.5 / zoom;
+      ctx.strokeRect(-lw / 2, -lh / 2, lw, lh);
+      // Stem to rotate handle
+      ctx.beginPath();
+      ctx.moveTo(0, -lh / 2);
+      ctx.lineTo(0, -lh / 2 - 26 / zoom);
+      ctx.stroke();
+      ctx.restore();
+
+      const handles = getTransformHandles(t, zoom);
+      const hs = 7 / zoom;
+      for (const hnd of handles) {
+        ctx.save();
+        if (hnd.id === 'rotate') {
+          ctx.beginPath();
+          ctx.arc(hnd.x, hnd.y, 5 / zoom, 0, Math.PI * 2);
+          ctx.fillStyle = '#A78BFA';
+          ctx.fill();
+          ctx.strokeStyle = '#7148C9';
+          ctx.lineWidth = 1.5 / zoom;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#7148C9';
+          ctx.lineWidth = 1.5 / zoom;
+          ctx.fillRect(hnd.x - hs / 2, hnd.y - hs / 2, hs, hs);
+          ctx.strokeRect(hnd.x - hs / 2, hnd.y - hs / 2, hs, hs);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 8. Vector Node Editing Handles (node-edit tool)
+    if (activeLayer && activeLayer.type === 'vector' && activeTool === 'node-edit') {
+      const pts = activeLayer.vector.points;
+      if (pts && pts.length > 0) {
+        const t = activeLayer.transform;
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.strokeStyle = '#A78BFA';
+        ctx.lineWidth = 1.2 / zoom;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        if (activeLayer.vector.closed !== false) ctx.closePath();
+        ctx.stroke();
+
+        pts.forEach((pt) => {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 5.5 / zoom, 0, Math.PI * 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#7148C9';
+          ctx.lineWidth = 2 / zoom;
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    }
+
+    // 9. Crop Frame Overlay
+    if (activeTool === 'crop' && cropRect) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(41, 36, 58, 0.45)';
+      // Top, bottom, left, right dimmed regions
+      ctx.fillRect(0, 0, doc.width, cropRect.y);
+      ctx.fillRect(0, cropRect.y + cropRect.height, doc.width, doc.height - (cropRect.y + cropRect.height));
+      ctx.fillRect(0, cropRect.y, cropRect.x, cropRect.height);
+      ctx.fillRect(cropRect.x + cropRect.width, cropRect.y, doc.width - (cropRect.x + cropRect.width), cropRect.height);
+
+      // Rule of thirds lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1 / zoom;
+      for (let i = 1; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(cropRect.x + (cropRect.width * i) / 3, cropRect.y);
+        ctx.lineTo(cropRect.x + (cropRect.width * i) / 3, cropRect.y + cropRect.height);
+        ctx.moveTo(cropRect.x, cropRect.y + (cropRect.height * i) / 3);
+        ctx.lineTo(cropRect.x + cropRect.width, cropRect.y + (cropRect.height * i) / 3);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2 / zoom;
+      ctx.strokeRect(cropRect.x, cropRect.y, cropRect.width, cropRect.height);
+
+      const cs = 10 / zoom;
+      const corners = [
+        [cropRect.x, cropRect.y],
+        [cropRect.x + cropRect.width, cropRect.y],
+        [cropRect.x, cropRect.y + cropRect.height],
+        [cropRect.x + cropRect.width, cropRect.y + cropRect.height],
+      ];
+      ctx.fillStyle = '#7148C9';
+      for (const [cx, cy] of corners) {
+        ctx.fillRect(cx - cs / 2, cy - cs / 2, cs, cs);
+        ctx.strokeRect(cx - cs / 2, cy - cs / 2, cs, cs);
+      }
+      ctx.restore();
+    }
+
+    // 10. Brush Cursor Ring
+    if (hoverDoc && isDrawingTool(activeTool) && !spacePressed) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hoverDoc.x, hoverDoc.y, Math.max(1, brushSettings.size / 2), 0, Math.PI * 2);
+      ctx.strokeStyle = activeTool === 'eraser' ? '#DB2777' : '#7148C9';
+      ctx.lineWidth = 1.2 / zoom;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore(); // End document space
+
+    // 11. Screen-space Rulers
+    if (preferences.showRulers) {
+      // Top ruler bar
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, rulerSize);
+      ctx.fillRect(0, 0, rulerSize, h);
+
+      ctx.strokeStyle = '#E8E1F0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, rulerSize - 0.5);
+      ctx.lineTo(w, rulerSize - 0.5);
+      ctx.moveTo(rulerSize - 0.5, 0);
+      ctx.lineTo(rulerSize - 0.5, h);
+      ctx.stroke();
+
+      const step = zoom < 0.35 ? 200 : zoom < 0.7 ? 100 : zoom < 1.6 ? 50 : 25;
+      ctx.fillStyle = '#81798F';
+      ctx.font = '10px "JetBrains Mono", monospace';
+
+      // Horizontal ticks
+      const startX = Math.floor(-ox / zoom / step) * step;
+      const endX = Math.ceil((w - ox) / zoom / step) * step;
+      for (let gx = startX; gx <= endX; gx += step) {
+        const sx = ox + gx * zoom;
+        if (sx < rulerSize) continue;
+        ctx.strokeStyle = '#C9BFE0';
+        ctx.beginPath();
+        ctx.moveTo(sx, rulerSize - 8);
+        ctx.lineTo(sx, rulerSize);
+        ctx.stroke();
+        ctx.fillText(String(gx), sx + 3, 12);
+      }
+
+      // Vertical ticks
+      const startY = Math.floor(-oy / zoom / step) * step;
+      const endY = Math.ceil((h - oy) / zoom / step) * step;
+      for (let gy = startY; gy <= endY; gy += step) {
+        const sy = oy + gy * zoom;
+        if (sy < rulerSize) continue;
+        ctx.strokeStyle = '#C9BFE0';
+        ctx.beginPath();
+        ctx.moveTo(rulerSize - 8, sy);
+        ctx.lineTo(rulerSize, sy);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(11, sy + 12);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(String(gy), 0, 0);
+        ctx.restore();
+      }
+
+      // Cursor tracking marker on rulers
+      if (hoverDoc) {
+        const cx = ox + hoverDoc.x * zoom;
+        const cy = oy + hoverDoc.y * zoom;
+        ctx.strokeStyle = '#7148C9';
+        ctx.lineWidth = 1.5;
+        if (cx >= rulerSize) {
+          ctx.beginPath();
+          ctx.moveTo(cx, 0);
+          ctx.lineTo(cx, rulerSize);
+          ctx.stroke();
+        }
+        if (cy >= rulerSize) {
+          ctx.beginPath();
+          ctx.moveTo(0, cy);
+          ctx.lineTo(rulerSize, cy);
+          ctx.stroke();
+        }
+      }
+
+      // Corner box
+      ctx.fillStyle = '#FAF8FF';
+      ctx.fillRect(0, 0, rulerSize - 1, rulerSize - 1);
+    }
+
+    ctx.restore();
+  }, [
+    doc,
+    activeLayerId,
+    activeTool,
+    selection,
+    cropRect,
+    zoom,
+    panX,
+    panY,
+    preferences,
+    viewportSize,
+    getDocOriginInViewport,
+    rulerSize,
+    dashOffset,
+    penPoints,
+    hoverDoc,
+    snapLines,
+    brushSettings.size,
+    shapeSettings,
+    spacePressed,
+    renderVersion,
+  ]);
+
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!doc) return;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      useStudioStore.getState().setZoom(Number((zoom * factor).toFixed(3)));
+    } else {
+      useStudioStore.getState().setPan(panX - e.deltaX, panY - e.deltaY);
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!doc) return;
+    if (editingTextLayerId) setEditingTextLayerId(null);
+
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const localClientX = e.clientX - rect.left;
+    const localClientY = e.clientY - rect.top;
+    const docPt = clientToDoc(e.clientX, e.clientY);
+
+    // Drag from rulers to create guides
+    if (preferences.showRulers && (localClientY < rulerSize || localClientX < rulerSize)) {
+      if (localClientY < rulerSize && localClientX >= rulerSize) {
+        dragRef.current = {
+          mode: 'ruler-guide',
+          startDoc: docPt,
+          startClient: { x: e.clientX, y: e.clientY },
+          startPan: { x: panX, y: panY },
+          guideOrientation: 'horizontal',
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
