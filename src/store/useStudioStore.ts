@@ -1086,3 +1086,366 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const { document } = get();
     if (!document) return;
     const nextLayers = moveLayerStep(document.layers, id, dir);
+    set({
+      document: { ...document, layers: nextLayers },
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory(dir === 'up' ? 'Bring Layer Forward' : 'Send Layer Backward');
+  },
+
+  groupSelectedLayers: () => {
+    const { document, selectedLayerIds, activeLayerId } = get();
+    if (!document) return;
+    const ids = selectedLayerIds.length > 0 ? selectedLayerIds : activeLayerId ? [activeLayerId] : [];
+    const { layers, groupId } = groupLayersInList(document.layers, ids, document.width, document.height);
+    if (!groupId) return;
+    set({
+      document: { ...document, layers },
+      activeLayerId: groupId,
+      selectedLayerIds: [groupId],
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Group Layers');
+  },
+
+  ungroupLayer: (groupId) => {
+    const { document } = get();
+    if (!document) return;
+    const layers = ungroupLayerInList(document.layers, groupId);
+    set({
+      document: { ...document, layers },
+      activeLayerId: layers[layers.length - 1]?.id ?? null,
+      selectedLayerIds: layers[layers.length - 1] ? [layers[layers.length - 1].id] : [],
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Ungroup Layers');
+  },
+
+  mergeLayerDown: (id) => {
+    const { document } = get();
+    if (!document) return;
+    const idx = document.layers.findIndex((l) => l.id === id);
+    if (idx <= 0) {
+      set({ toastMessage: 'No layer below to merge with.' });
+      return;
+    }
+    const upper = document.layers[idx];
+    const lower = document.layers[idx - 1];
+    if (upper.type === 'group' || lower.type === 'group') {
+      set({ toastMessage: 'Ungroup layers before merging.' });
+      return;
+    }
+
+    // Render lower + upper onto a fresh raster layer buffer
+    const mergedLayer = createRasterLayer(document.width, document.height, `${lower.name} (Merged)`);
+    const miniDoc: StudioDocument = {
+      ...document,
+      background: { type: 'transparent', color: '#FFFFFF' },
+      layers: [lower, upper],
+    };
+    const mergedCanvas = canvasBuffers.ensureBuffer(mergedLayer.bitmapId, document.width, document.height);
+    renderDocumentToCanvas(mergedCanvas, miniDoc, { drawCheckerboard: false, includeBackground: false });
+    canvasBuffers.invalidateCache(mergedLayer.bitmapId);
+
+    const nextLayers = [...document.layers];
+    nextLayers.splice(idx - 1, 2, mergedLayer);
+    set({
+      document: { ...document, layers: nextLayers },
+      activeLayerId: mergedLayer.id,
+      selectedLayerIds: [mergedLayer.id],
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Merge Layers');
+  },
+
+  toggleLayerVisibility: (id) => {
+    const { document } = get();
+    if (!document) return;
+    const nextLayers = document.layers.map((l) =>
+      l.id === id ? { ...l, visible: !l.visible } : l
+    );
+    set({
+      document: { ...document, layers: nextLayers },
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Toggle Visibility');
+  },
+
+  toggleLayerLock: (id) => {
+    const { document } = get();
+    if (!document) return;
+    const nextLayers = document.layers.map((l) =>
+      l.id === id ? { ...l, locked: !l.locked } : l
+    );
+    set({ document: { ...document, layers: nextLayers } });
+    get().commitHistory('Toggle Lock');
+  },
+
+  updateLayer: (id, patch, commitLabel) => {
+    const { document } = get();
+    if (!document) return;
+    const nextLayers = document.layers.map((l) =>
+      l.id === id ? ({ ...l, ...patch } as Layer) : l
+    );
+    set({
+      document: { ...document, layers: nextLayers },
+      isDirty: true,
+      renderVersion: get().renderVersion + 1,
+    });
+    if (commitLabel) {
+      get().commitHistory(commitLabel);
+    }
+  },
+
+  updateLayerTransform: (id, patch, commitLabel) => {
+    const { document } = get();
+    if (!document) return;
+    const nextLayers = document.layers.map((l) =>
+      l.id === id ? ({ ...l, transform: { ...l.transform, ...patch } } as Layer) : l
+    );
+    set({
+      document: { ...document, layers: nextLayers },
+      isDirty: true,
+      renderVersion: get().renderVersion + 1,
+    });
+    if (commitLabel) {
+      get().commitHistory(commitLabel);
+    }
+  },
+
+  flipActiveLayer: (axis) => {
+    const { document, activeLayerId } = get();
+    if (!document || !activeLayerId) return;
+    const layer = document.layers.find((l) => l.id === activeLayerId);
+    if (!layer || layer.locked) return;
+    const nextTransform =
+      axis === 'horizontal'
+        ? flipTransformHorizontal(layer.transform)
+        : flipTransformVertical(layer.transform);
+    get().updateLayerTransform(
+      activeLayerId,
+      nextTransform,
+      axis === 'horizontal' ? 'Flip Horizontal' : 'Flip Vertical'
+    );
+  },
+
+  rotateActiveLayer: (deltaDeg) => {
+    const { document, activeLayerId } = get();
+    if (!document || !activeLayerId) return;
+    const layer = document.layers.find((l) => l.id === activeLayerId);
+    if (!layer || layer.locked) return;
+    const nextRot = (layer.transform.rotation + deltaDeg + 360) % 360;
+    get().updateLayerTransform(activeLayerId, { rotation: nextRot }, `Rotate ${deltaDeg}°`);
+  },
+
+  alignActiveLayer: (mode) => {
+    const { document, activeLayerId } = get();
+    if (!document || !activeLayerId) return;
+    const layer = document.layers.find((l) => l.id === activeLayerId);
+    if (!layer || layer.locked) return;
+    const { width, height } = getEffectiveSize(layer.transform);
+    const patch: Partial<Transform> = {};
+    if (mode === 'left') patch.x = 0;
+    if (mode === 'center-h') patch.x = Math.round((document.width - width) / 2);
+    if (mode === 'right') patch.x = Math.round(document.width - width);
+    if (mode === 'top') patch.y = 0;
+    if (mode === 'center-v') patch.y = Math.round((document.height - height) / 2);
+    if (mode === 'bottom') patch.y = Math.round(document.height - height);
+    get().updateLayerTransform(activeLayerId, patch, `Align ${mode}`);
+  },
+
+  importSvgToLayers: (svgText) => {
+    const { document } = get();
+    if (!document) return;
+    const parsed = parseSvgToLayers(svgText, document.width, document.height);
+    if (parsed.length === 0) {
+      set({ toastMessage: 'No supported SVG shapes found in file.' });
+      return;
+    }
+    const last = parsed[parsed.length - 1];
+    set({
+      document: { ...document, layers: [...document.layers, ...parsed] },
+      activeLayerId: last.id,
+      selectedLayerIds: [last.id],
+      renderVersion: get().renderVersion + 1,
+      toastMessage: `Imported ${parsed.length} SVG vector layer${parsed.length > 1 ? 's' : ''}`,
+    });
+    get().commitHistory('Import SVG');
+  },
+
+  setSelection: (selection) => set({ selection }),
+
+  invertActiveSelection: () => {
+    const { selection } = get();
+    if (!selection) return;
+    set({ selection: invertSelection(selection) });
+  },
+
+  clearSelection: () => set({ selection: null }),
+
+  clearSelectedPixels: () => {
+    const { document, activeLayerId, selection } = get();
+    if (!document || !activeLayerId || !selection) return;
+    const layer = document.layers.find((l) => l.id === activeLayerId);
+    if (!layer || layer.locked || (layer.type !== 'raster' && layer.type !== 'image')) return;
+    const buf = canvasBuffers.getBuffer(layer.bitmapId);
+    if (!buf) return;
+    const ctx = buf.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    applySelectionClip(ctx, selection, document.width, document.height);
+    ctx.clearRect(0, 0, buf.width, buf.height);
+    ctx.restore();
+    canvasBuffers.invalidateCache(layer.bitmapId);
+    set({ renderVersion: get().renderVersion + 1 });
+    get().commitHistory('Clear Selection');
+  },
+
+  fillSelectedPixels: (color) => {
+    const { document, activeLayerId, selection } = get();
+    if (!document || !activeLayerId) return;
+    const layer = document.layers.find((l) => l.id === activeLayerId);
+    if (!layer || layer.locked || layer.type !== 'raster') return;
+    const buf = canvasBuffers.ensureBuffer(layer.bitmapId, document.width, document.height);
+    const ctx = buf.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    if (selection) {
+      applySelectionClip(ctx, selection, document.width, document.height);
+    }
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, buf.width, buf.height);
+    ctx.restore();
+    canvasBuffers.invalidateCache(layer.bitmapId);
+    set({ renderVersion: get().renderVersion + 1 });
+    get().commitHistory('Fill Selection');
+  },
+
+  setCropRect: (cropRect) => set({ cropRect }),
+
+  setPreviewEffect: (previewEffect) =>
+    set({ previewEffect, renderVersion: get().renderVersion + 1 }),
+
+  applyEffectsToActiveLayer: async (adjustments, mode) => {
+    const { document, activeLayerId } = get();
+    if (!document || !activeLayerId) return;
+    const layer = document.layers.find((l) => l.id === activeLayerId);
+    if (!layer) return;
+
+    if (mode === 'non-destructive' || (layer.type !== 'raster' && layer.type !== 'image')) {
+      get().updateLayer(
+        activeLayerId,
+        { adjustments: { ...adjustments } } as Partial<Layer>,
+        'Apply Adjustments'
+      );
+      set({ previewEffect: null, activeModal: 'none' });
+      return;
+    }
+
+    // Destructive bake via Web Worker onto the raster/image buffer
+    const buf = canvasBuffers.getBuffer(layer.bitmapId);
+    if (!buf) return;
+    const processed = await applyEffectsToCanvas(buf, adjustments);
+    canvasBuffers.setBuffer(layer.bitmapId, processed);
+    get().updateLayer(
+      activeLayerId,
+      { adjustments: { ...DEFAULT_ADJUSTMENTS } } as Partial<Layer>,
+      'Bake Pixel Effects'
+    );
+    set({ previewEffect: null, activeModal: 'none' });
+  },
+
+  commitHistory: (label, isCheckpoint = false) => {
+    const { document, history } = get();
+    if (!document) return;
+    const bitmaps = collectDocumentBitmaps(document);
+    const snap = createHistorySnapshot(document, bitmaps, label, isCheckpoint);
+    const nextHistory = pushHistorySnapshot(history, snap);
+    set({ history: nextHistory, isDirty: true });
+  },
+
+  undo: async () => {
+    const { history } = get();
+    if (history.past.length === 0) return;
+    const next = undoHistory(history);
+    if (!next.present) return;
+    const restoredDoc = structuredClone(next.present.document);
+    await restoreBuffersFromMap(restoredDoc, next.present.bitmapDataUrls);
+    set({
+      history: next,
+      document: restoredDoc,
+      activeLayerId:
+        restoredDoc.layers.find((l) => l.id === get().activeLayerId)?.id ??
+        restoredDoc.layers[restoredDoc.layers.length - 1]?.id ??
+        null,
+      isDirty: true,
+      renderVersion: get().renderVersion + 1,
+    });
+  },
+
+  redo: async () => {
+    const { history } = get();
+    if (history.future.length === 0) return;
+    const next = redoHistory(history);
+    if (!next.present) return;
+    const restoredDoc = structuredClone(next.present.document);
+    await restoreBuffersFromMap(restoredDoc, next.present.bitmapDataUrls);
+    set({
+      history: next,
+      document: restoredDoc,
+      activeLayerId:
+        restoredDoc.layers.find((l) => l.id === get().activeLayerId)?.id ??
+        restoredDoc.layers[restoredDoc.layers.length - 1]?.id ??
+        null,
+      isDirty: true,
+      renderVersion: get().renderVersion + 1,
+    });
+  },
+
+  jumpHistory: async (snapshotId) => {
+    const { history } = get();
+    const next = jumpToHistorySnapshot(history, snapshotId);
+    if (!next.present) return;
+    const restoredDoc = structuredClone(next.present.document);
+    await restoreBuffersFromMap(restoredDoc, next.present.bitmapDataUrls);
+    set({
+      history: next,
+      document: restoredDoc,
+      isDirty: true,
+      renderVersion: get().renderVersion + 1,
+    });
+  },
+
+  saveCheckpoint: (name) => {
+    const next = markPresentAsCheckpoint(get().history, name);
+    set({ history: next, toastMessage: 'History checkpoint saved' });
+  },
+
+  bumpRenderVersion: () => set({ renderVersion: get().renderVersion + 1 }),
+
+  addAsset: async (assetData) => {
+    const asset: StudioAsset = {
+      ...assetData,
+      id: generateId('asset'),
+      createdAt: Date.now(),
+    };
+    await saveAssetToDb(asset);
+    const assets = await listAssetsFromDb();
+    set({ assets, toastMessage: `Saved "${asset.name}" to Asset Library` });
+  },
+
+  removeAsset: async (id) => {
+    await deleteAssetFromDb(id);
+    const assets = await listAssetsFromDb();
+    set({ assets, toastMessage: 'Asset removed' });
+  },
+
+  placeAssetOnCanvas: async (asset) => {
+    const { document } = get();
+    if (!document) return;
+    await get().addImageLayerFromDataUrl(asset.dataUrl, asset.width, asset.height, asset.name);
+    set({ activeModal: 'none', toastMessage: `Placed "${asset.name}" onto canvas` });
+  },
+}));
