@@ -86,3 +86,92 @@ export const EffectsStudioModal: React.FC = () => {
             <div className="flex flex-wrap gap-1.5">
               {EFFECT_PRESETS.map((p) => (
                 <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setDraft({ ...DEFAULT_ADJUSTMENTS, ...p.values })}
+                  className="rounded-md border border-[#E8E1F0] bg-[#FAF8FF] px-2.5 py-1 text-[11px] font-medium text-[#29243A] hover:border-[#A78BFA] hover:bg-[#F3EEFF]"
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2.5 border-t border-[#E8E1F0] pt-3">
+            <div className="text-[11px] font-semibold text-[#81798F]">Color & Tone</div>
+            <EffectSlider label="Brightness" min={-100} max={100} value={draft.brightness} onChange={(v) => update({ brightness: v })} />
+            <EffectSlider label="Contrast" min={-100} max={100} value={draft.contrast} onChange={(v) => update({ contrast: v })} />
+            <EffectSlider label="Saturation" min={-100} max={100} value={draft.saturation} onChange={(v) => update({ saturation: v })} />
+            <EffectSlider label="Hue Rotation" min={-180} max={180} suffix="°" value={draft.hue} onChange={(v) => update({ hue: v })} />
+            <EffectSlider label="Grayscale" min={0} max={100} suffix="%" value={draft.grayscale} onChange={(v) => update({ grayscale: v })} />
+            <EffectSlider label="Sepia" min={0} max={100} suffix="%" value={draft.sepia} onChange={(v) => update({ sepia: v })} />
+          </div>
+
+          <div className="space-y-2.5 border-t border-[#E8E1F0] pt-3">
+            <div className="text-[11px] font-semibold text-[#81798F]">Optical & Stylize</div>
+            <EffectSlider label="Gaussian Blur" min={0} max={30} suffix="px" value={draft.blur} onChange={(v) => update({ blur: v })} />
+            <EffectSlider label="Sharpen" min={0} max={100} suffix="%" value={draft.sharpen} onChange={(v) => update({ sharpen: v })} />
+            <EffectSlider label="Film Noise" min={0} max={100} suffix="%" value={draft.noise} onChange={(v) => update({ noise: v })} />
+            <EffectSlider label="Pixelate" min={1} max={36} suffix="px" value={draft.pixelate} onChange={(v) => update({ pixelate: v })} />
+            <EffectSlider label="Vignette" min={0} max={100} suffix="%" value={draft.vignette} onChange={(v) => update({ vignette: v })} />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8E1F0] bg-[#FAF8FF] px-4 py-3">
+          <button
+            type="button"
+            onClick={close}
+            className="rounded-md border border-[#E8E1F0] bg-white px-3 py-1.5 text-xs font-medium text-[#29243A] hover:bg-[#FAF8FF]"
+          >
+            Cancel
+          </button>
+          <div className="flex items-center gap-2">
+            {isRasterCapable && (
+              <button
+                type="button"
+                disabled={processing}
+                onClick={() => void apply('bake')}
+                className="rounded-md border border-[#A78BFA] bg-[#F3EEFF] px-3 py-1.5 text-xs font-medium text-[#7148C9] hover:bg-[#E9DEFF] disabled:opacity-50"
+              >
+                {processing ? 'Processing...' : 'Bake Pixels (Worker)'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={processing}
+              onClick={() => void apply('non-destructive')}
+              className="rounded-md bg-[#7148C9] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#5A35AA] disabled:opacity-50"
+            >
+              Apply Live Effect
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const EffectSlider: React.FC<{
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  suffix?: string;
+  onChange: (v: number) => void;
+}> = ({ label, min, max, value, suffix = '', onChange }) => (
+  <div className="flex items-center gap-2.5">
+    <span className="w-24 text-[11px] text-[#473E5C] shrink-0">{label}</span>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="studio-slider flex-1"
+    />
+    <span className="w-11 text-right font-mono text-[11px] text-[#29243A] tabular-nums">
+      {value}
+      {suffix}
+    </span>
+  </div>
+);
