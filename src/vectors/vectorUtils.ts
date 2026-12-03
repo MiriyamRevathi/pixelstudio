@@ -170,3 +170,176 @@ export function renderVectorObject(
 
   if (vector.strokeEnabled && vector.strokeWidth > 0) {
     ctx.save();
+    ctx.globalAlpha *= vector.strokeOpacity;
+    ctx.strokeStyle = vector.strokeColor;
+    ctx.lineWidth = vector.strokeWidth;
+    ctx.lineCap = vector.strokeCap;
+    ctx.lineJoin = vector.strokeJoin;
+    if (vector.strokeDash && vector.strokeDash.length > 0) {
+      ctx.setLineDash(vector.strokeDash);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function gradientToSvgDef(id: string, grad: GradientConfig): string {
+  const stops = [...grad.stops]
+    .sort((a, b) => a.offset - b.offset)
+    .map(
+      (s) =>
+        `<stop offset="${Math.round(s.offset * 100)}%" stop-color="${s.color}" stop-opacity="${s.opacity ?? 1}" />`
+    )
+    .join('');
+
+  if (grad.type === 'radial') {
+    return `<radialGradient id="${id}" cx="50%" cy="50%" r="70%">${stops}</radialGradient>`;
+  }
+  const rad = ((grad.angle - 90) * Math.PI) / 180;
+  const x1 = (50 - Math.cos(rad) * 50).toFixed(1);
+  const y1 = (50 - Math.sin(rad) * 50).toFixed(1);
+  const x2 = (50 + Math.cos(rad) * 50).toFixed(1);
+  const y2 = (50 + Math.sin(rad) * 50).toFixed(1);
+  return `<linearGradient id="${id}" x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%">${stops}</linearGradient>`;
+}
+
+export function exportDocumentToSvg(
+  doc: StudioDocument,
+  bitmapDataUrls: Record<string, string>,
+  includeBackground = true
+): string {
+  const defs: string[] = [];
+  const body: string[] = [];
+
+  if (includeBackground && doc.background.type !== 'transparent') {
+    if (doc.background.type === 'gradient' && doc.background.gradient) {
+      defs.push(gradientToSvgDef('bg_grad', doc.background.gradient));
+      body.push(`<rect width="${doc.width}" height="${doc.height}" fill="url(#bg_grad)" />`);
+    } else {
+      body.push(`<rect width="${doc.width}" height="${doc.height}" fill="${doc.background.color}" />`);
+    }
+  }
+
+  for (const layer of doc.layers) {
+    if (!layer.visible || layer.type === 'group' || layer.type === 'adjustment') continue;
+    const t = layer.transform;
+    const w = Math.max(1, t.width * t.scaleX);
+    const h = Math.max(1, t.height * t.scaleY);
+    const cx = t.x + w / 2;
+    const cy = t.y + h / 2;
+
+    const transforms: string[] = [];
+    if (t.rotation !== 0) transforms.push(`rotate(${t.rotation} ${cx} ${cy})`);
+    transforms.push(`translate(${t.x} ${t.y})`);
+    if (t.flipX || t.flipY) {
+      transforms.push(
+        `translate(${t.flipX ? w : 0} ${t.flipY ? h : 0}) scale(${t.flipX ? -1 : 1} ${t.flipY ? -1 : 1})`
+      );
+    }
+
+    const groupAttr = `opacity="${layer.opacity.toFixed(3)}" transform="${transforms.join(' ')}"`;
+
+    if (layer.type === 'vector') {
+      const v = layer.vector;
+      let fillAttr = 'none';
+      if (v.fillType === 'solid') {
+        fillAttr = hexToRgbaString(v.fillColor, v.fillOpacity);
+      } else if (v.fillType === 'gradient' && v.fillGradient) {
+        const gid = `grad_${layer.id}`;
+        defs.push(gradientToSvgDef(gid, v.fillGradient));
+        fillAttr = `url(#${gid})`;
+      }
+      const strokeAttr =
+        v.strokeEnabled && v.strokeWidth > 0
+          ? `stroke="${v.strokeColor}" stroke-width="${v.strokeWidth}" stroke-opacity="${v.strokeOpacity}" stroke-linecap="${v.strokeCap}" stroke-linejoin="${v.strokeJoin}"`
+          : 'stroke="none"';
+
+      let shapeEl = '';
+      if (v.kind === 'rect') {
+        const rx = v.cornerRadius ? ` rx="${v.cornerRadius}" ry="${v.cornerRadius}"` : '';
+        shapeEl = `<rect width="${w}" height="${h}"${rx} fill="${fillAttr}" ${strokeAttr} />`;
+      } else if (v.kind === 'ellipse') {
+        shapeEl = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fillAttr}" ${strokeAttr} />`;
+      } else if (v.kind === 'line') {
+        const pts = v.points ?? [{ x: 0, y: 0 }, { x: w, y: h }];
+        shapeEl = `<line x1="${pts[0].x}" y1="${pts[0].y}" x2="${pts[1].x}" y2="${pts[1].y}" ${strokeAttr} />`;
+      } else {
+        const pts =
+          v.points && v.points.length >= 2
+            ? v.points
+            : buildPolygonPoints(w, h, v.sides ?? 6, v.starInnerRatio);
+        const dParts = [`M ${pts[0].x} ${pts[0].y}`];
+        for (let i = 1; i < pts.length; i++) {
+          const prev = pts[i - 1];
+          const cur = pts[i];
+          if (
+            prev.cp2x !== undefined &&
+            prev.cp2y !== undefined &&
+            cur.cp1x !== undefined &&
+            cur.cp1y !== undefined
+          ) {
+            dParts.push(`C ${prev.cp2x} ${prev.cp2y}, ${cur.cp1x} ${cur.cp1y}, ${cur.x} ${cur.y}`);
+          } else {
+            dParts.push(`L ${cur.x} ${cur.y}`);
+          }
+        }
+        if (v.closed !== false) dParts.push('Z');
+        shapeEl = `<path d="${dParts.join(' ')}" fill="${fillAttr}" ${strokeAttr} />`;
+      }
+      body.push(`<g id="${escapeXml(layer.id)}" ${groupAttr}>${shapeEl}</g>`);
+    } else if (layer.type === 'text') {
+      const tx = layer.text;
+      const lines = tx.content.split('\n');
+      const anchor = tx.align === 'center' ? 'middle' : tx.align === 'right' ? 'end' : 'start';
+      const xPos = tx.align === 'center' ? w / 2 : tx.align === 'right' ? w : 0;
+      const stroke = tx.outlineEnabled
+        ? `stroke="${tx.outlineColor}" stroke-width="${tx.outlineWidth}" paint-order="stroke"`
+        : '';
+      const tspans = lines
+        .map(
+          (line, idx) =>
+            `<tspan x="${xPos}" dy="${idx === 0 ? tx.fontSize : tx.fontSize * tx.lineHeight}">${escapeXml(line)}</tspan>`
+        )
+        .join('');
+      body.push(
+        `<g id="${escapeXml(layer.id)}" ${groupAttr}><text font-family="${escapeXml(tx.fontFamily)}" font-size="${tx.fontSize}" font-weight="${tx.fontWeight}" font-style="${tx.fontStyle}" letter-spacing="${tx.letterSpacing}" text-anchor="${anchor}" fill="${tx.color}" ${stroke}>${tspans}</text></g>`
+      );
+    } else if (layer.type === 'raster' || layer.type === 'image') {
+      const href =
+        bitmapDataUrls[layer.bitmapId] ??
+        (layer.type === 'image' ? layer.sourceDataUrl : layer.dataUrl);
+      if (href) {
+        body.push(
+          `<g id="${escapeXml(layer.id)}" ${groupAttr}><image href="${href}" width="${w}" height="${h}" preserveAspectRatio="none" /></g>`
+        );
+      }
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}">
+  <defs>${defs.join('\n  ')}</defs>
+  ${body.join('\n  ')}
+</svg>`;
+}
+
+export function parseSvgToLayers(svgString: string, docWidth: number, docHeight: number): Layer[] {
+  if (typeof DOMParser === 'undefined') return [];
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(svgString, 'image/svg+xml');
+  const svgEl = parsed.querySelector('svg');
+  if (!svgEl) return [];
+
+  const layers: Layer[] = [];
+  const viewBox = svgEl.getAttribute('viewBox')?.split(/[\s,]+/).map(Number);
+  const svgW = viewBox && viewBox.length === 4 ? viewBox[2] : Number(svgEl.getAttribute('width')) || docWidth;
+  const svgH = viewBox && viewBox.length === 4 ? viewBox[3] : Number(svgEl.getAttribute('height')) || docHeight;
+  const scale = Math.min(1, (docWidth * 0.8) / Math.max(1, svgW), (docHeight * 0.8) / Math.max(1, svgH));
