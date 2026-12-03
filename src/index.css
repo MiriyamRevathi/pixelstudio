@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@theme {
+  --color-studio-bg: #FCF9FF;
+  --color-studio-canvas: #F3ECFC;
+  --color-studio-surface: #FFFFFF;
+  --color-studio-lavender: #A855F7;
+  --color-studio-violet: #7C3AED;
+  --color-studio-violet-dark: #6D28D9;
+  --color-studio-magenta: #E11D74;
+  --color-studio-coral: #FF5E3A;
+  --color-studio-gold: #F59E0B;
+  --color-studio-purple-soft: #EDE4FF;
+  --color-studio-pink: #FCE0F1;
+  --color-studio-lilac: #F5F0FF;
+  --color-studio-text: #1E1533;
+  --color-studio-muted: #76698D;
+  --color-studio-border: #E8DDF5;
+  --color-studio-danger: #E11D48;
+  --color-studio-success: #10B981;
+  --color-studio-warning: #F59E0B;
+
+  --font-sans: "Plus Jakarta Sans", "Avenir Next", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #FCF9FF;
+    color: #1E1533;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: #E8DDF5;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #7C3AED;
+    outline-offset: 1px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Transparency checkerboard using crisp lavender-ivory squares */
+.checkerboard-bg {
+  background-color: #FFFFFF;
+  background-image:
+    linear-gradient(45deg, #EFE9FA 25%, transparent 25%),
+    linear-gradient(-45deg, #EFE9FA 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #EFE9FA 75%),
+    linear-gradient(-45deg, transparent 75%, #EFE9FA 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* Compact custom scrollbars in Vibrant Studio theme */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #FCF9FF;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D8C7F0;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A855F7;
+}
+
+/* Custom range sliders with vibrant violet-to-magenta track & thumb */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #DDD6FE 0%, #FBCFE8 100%);
+  outline: none;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7C3AED, #E11D74);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.35);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7C3AED, #E11D74);
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.35);
+  cursor: pointer;
+}
