@@ -223,3 +223,116 @@ export const LayersPanel: React.FC = () => {
               </div>
 
               {/* Lock toggle */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useStudioStore.getState().toggleLayerLock(layer.id);
+                }}
+                title={layer.locked ? 'Unlock Layer' : 'Lock Layer'}
+                className={`p-0.5 rounded hover:bg-[#E9DEFF] ${
+                  layer.locked ? 'text-[#7148C9]' : 'text-[#C2B8D4] opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                {layer.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Bottom Layer Operations Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[#E8E1F0] bg-[#FAF8FF] px-2 py-2">
+        <div className="flex items-center gap-1">
+          <LayerActionBtn
+            title="New Paint Layer"
+            onClick={() => useStudioStore.getState().addRasterLayer()}
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+          <LayerActionBtn
+            title="New Adjustment Layer"
+            onClick={() => useStudioStore.getState().addAdjustmentLayer()}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+          <LayerActionBtn
+            title="Group Selected Layers"
+            onClick={() => useStudioStore.getState().groupSelectedLayers()}
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+          {activeLayer?.type === 'group' && (
+            <LayerActionBtn
+              title="Ungroup"
+              onClick={() => useStudioStore.getState().ungroupLayer(activeLayer.id)}
+            >
+              <Layers className="h-3.5 w-3.5" />
+            </LayerActionBtn>
+          )}
+          <LayerActionBtn
+            title="Duplicate Layer"
+            disabled={!activeLayerId}
+            onClick={() => activeLayerId && useStudioStore.getState().duplicateLayer(activeLayerId)}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+          <LayerActionBtn
+            title="Merge Layer Down"
+            disabled={!activeLayerId}
+            onClick={() => activeLayerId && useStudioStore.getState().mergeLayerDown(activeLayerId)}
+          >
+            <Merge className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <LayerActionBtn
+            title="Move Layer Up"
+            disabled={!activeLayerId}
+            onClick={() => activeLayerId && useStudioStore.getState().moveLayer(activeLayerId, 'up')}
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+          <LayerActionBtn
+            title="Move Layer Down"
+            disabled={!activeLayerId}
+            onClick={() => activeLayerId && useStudioStore.getState().moveLayer(activeLayerId, 'down')}
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+          <LayerActionBtn
+            title="Delete Layer"
+            disabled={!activeLayerId || doc.layers.length <= 1}
+            danger
+            onClick={() => activeLayerId && useStudioStore.getState().deleteLayer(activeLayerId)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </LayerActionBtn>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const LayerActionBtn: React.FC<{
+  title: string;
+  disabled?: boolean;
+  danger?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}> = ({ title, disabled, danger, onClick, children }) => (
+  <button
+    type="button"
+    title={title}
+    disabled={disabled}
+    onClick={onClick}
+    className={`flex h-7 w-7 items-center justify-center rounded transition-colors disabled:opacity-35 ${
+      danger
+        ? 'text-[#C83E6B] hover:bg-[#F8DDF0]'
+        : 'text-[#473E5C] hover:bg-[#E9DEFF] hover:text-[#7148C9]'
+    }`}
+  >
+    {children}
+  </button>
+);
