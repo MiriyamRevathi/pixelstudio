@@ -111,3 +111,116 @@ export function applyColorMatrixToPixels(
       g = ng;
       b = nb;
     }
+
+    // Grayscale
+    if (grayAmt > 0) {
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = r * (1 - grayAmt) + lum * grayAmt;
+      g = g * (1 - grayAmt) + lum * grayAmt;
+      b = b * (1 - grayAmt) + lum * grayAmt;
+    }
+
+    // Sepia
+    if (sepiaAmt > 0) {
+      const sr = 0.393 * r + 0.769 * g + 0.189 * b;
+      const sg = 0.349 * r + 0.686 * g + 0.168 * b;
+      const sb = 0.272 * r + 0.534 * g + 0.131 * b;
+      r = r * (1 - sepiaAmt) + sr * sepiaAmt;
+      g = g * (1 - sepiaAmt) + sg * sepiaAmt;
+      b = b * (1 - sepiaAmt) + sb * sepiaAmt;
+    }
+
+    // Noise (deterministic hash per pixel index for reproducible previews)
+    if (hasNoise) {
+      const seed = Math.sin(i * 12.9898) * 43758.5453;
+      const n = ((seed - Math.floor(seed)) * 2 - 1) * noiseAmp;
+      r += n;
+      g += n;
+      b += n;
+    }
+
+    data[i] = clamp(r, 0, 255);
+    data[i + 1] = clamp(g, 0, 255);
+    data[i + 2] = clamp(b, 0, 255);
+  }
+}
+
+export function applyPixelateToPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  blockSize: number
+): void {
+  const step = Math.max(2, Math.round(blockSize));
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      let count = 0;
+      const maxY = Math.min(height, y + step);
+      const maxX = Math.min(width, x + step);
+
+      for (let py = y; py < maxY; py++) {
+        for (let px = x; px < maxX; px++) {
+          const idx = (py * width + px) * 4;
+          r += data[idx];
+          g += data[idx + 1];
+          b += data[idx + 2];
+          a += data[idx + 3];
+          count++;
+        }
+      }
+      if (count === 0) continue;
+      const ar = Math.round(r / count);
+      const ag = Math.round(g / count);
+      const ab = Math.round(b / count);
+      const aa = Math.round(a / count);
+
+      for (let py = y; py < maxY; py++) {
+        for (let px = x; px < maxX; px++) {
+          const idx = (py * width + px) * 4;
+          data[idx] = ar;
+          data[idx + 1] = ag;
+          data[idx + 2] = ab;
+          data[idx + 3] = aa;
+        }
+      }
+    }
+  }
+}
+
+export function applyBoxBlurToPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  radius: number
+): void {
+  const r = Math.min(25, Math.max(1, Math.round(radius)));
+  const temp = new Uint8ClampedArray(data.length);
+
+  // Horizontal pass
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sr = 0;
+      let sg = 0;
+      let sb = 0;
+      let sa = 0;
+      let count = 0;
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(width - 1, x + r);
+      for (let kx = x0; kx <= x1; kx++) {
+        const idx = (y * width + kx) * 4;
+        sr += data[idx];
+        sg += data[idx + 1];
+        sb += data[idx + 2];
+        sa += data[idx + 3];
+        count++;
+      }
+      const outIdx = (y * width + x) * 4;
+      temp[outIdx] = sr / count;
+      temp[outIdx + 1] = sg / count;
+      temp[outIdx + 2] = sb / count;
+      temp[outIdx + 3] = sa / count;
+    }
