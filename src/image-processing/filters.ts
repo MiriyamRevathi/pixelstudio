@@ -224,3 +224,117 @@ export function applyBoxBlurToPixels(
       temp[outIdx + 2] = sb / count;
       temp[outIdx + 3] = sa / count;
     }
+  }
+
+  // Vertical pass
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) {
+      let sr = 0;
+      let sg = 0;
+      let sb = 0;
+      let sa = 0;
+      let count = 0;
+      const y0 = Math.max(0, y - r);
+      const y1 = Math.min(height - 1, y + r);
+      for (let ky = y0; ky <= y1; ky++) {
+        const idx = (ky * width + x) * 4;
+        sr += temp[idx];
+        sg += temp[idx + 1];
+        sb += temp[idx + 2];
+        sa += temp[idx + 3];
+        count++;
+      }
+      const outIdx = (y * width + x) * 4;
+      data[outIdx] = sr / count;
+      data[outIdx + 1] = sg / count;
+      data[outIdx + 2] = sb / count;
+      data[outIdx + 3] = sa / count;
+    }
+  }
+}
+
+export function applySharpenToPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  amount: number
+): void {
+  const strength = clamp(amount / 100, 0, 1) * 1.4;
+  if (strength <= 0 || width < 3 || height < 3) return;
+  const src = new Uint8ClampedArray(data);
+
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const idx = (y * width + x) * 4;
+      if (src[idx + 3] === 0) continue;
+
+      const top = ((y - 1) * width + x) * 4;
+      const bottom = ((y + 1) * width + x) * 4;
+      const left = (y * width + (x - 1)) * 4;
+      const right = (y * width + (x + 1)) * 4;
+
+      for (let c = 0; c < 3; c++) {
+        const center = src[idx + c];
+        const avgNeighbors =
+          (src[top + c] + src[bottom + c] + src[left + c] + src[right + c]) / 4;
+        const sharpened = center + (center - avgNeighbors) * (strength * 2.2);
+        data[idx + c] = clamp(sharpened, 0, 255);
+      }
+    }
+  }
+}
+
+export function applyVignetteToPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  amount: number
+): void {
+  const strength = clamp(amount / 100, 0, 1);
+  if (strength <= 0) return;
+  const cx = width / 2;
+  const cy = height / 2;
+  const maxDist = Math.hypot(cx, cy) || 1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      if (data[idx + 3] === 0) continue;
+      const d = Math.hypot(x - cx, y - cy) / maxDist;
+      const falloff = Math.max(0, (d - 0.35) / 0.65);
+      const factor = 1 - falloff * falloff * strength * 0.82;
+      data[idx] = clamp(data[idx] * factor, 0, 255);
+      data[idx + 1] = clamp(data[idx + 1] * factor, 0, 255);
+      data[idx + 2] = clamp(data[idx + 2] * factor, 0, 255);
+    }
+  }
+}
+
+export function processPixels(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  adjustments: ImageAdjustments
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(pixels);
+  if (!hasActiveAdjustments(adjustments)) return out;
+
+  if (adjustments.pixelate > 1) {
+    applyPixelateToPixels(out, width, height, adjustments.pixelate);
+  }
+  if (adjustments.blur > 0) {
+    // 2-pass separable box blur closely approximates Gaussian blur
+    applyBoxBlurToPixels(out, width, height, Math.max(1, adjustments.blur * 0.6));
+    if (adjustments.blur > 3) {
+      applyBoxBlurToPixels(out, width, height, Math.max(1, adjustments.blur * 0.45));
+    }
+  }
+  if (adjustments.sharpen > 0) {
+    applySharpenToPixels(out, width, height, adjustments.sharpen);
+  }
+  applyColorMatrixToPixels(out, adjustments);
+  if (adjustments.vignette > 0) {
+    applyVignetteToPixels(out, width, height, adjustments.vignette);
+  }
+  return out;
+}
