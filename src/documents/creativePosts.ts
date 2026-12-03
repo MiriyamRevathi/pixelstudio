@@ -103,3 +103,108 @@ export const SEEDED_CREATIVE_POSTS: CreativePost[] = [
   },
   {
     id: 'post-creator-desk',
+    title: 'Isometric Artist Desk — Vector Illustration',
+    creatorName: 'Mateo Ruiz',
+    creatorHandle: '@mateodraws',
+    creatorAvatarColor: '#D97706',
+    category: 'Illustration',
+    description:
+      'Playful flat-shaded studio scene crafted with crisp pen paths, rounded vector shapes, and warm marigold lighting.',
+    dimensions: '1080 × 1080 px',
+    palette: ['#FF5E3A', '#7C3AED', '#F59E0B', '#10B981', '#FDE68A'],
+    likes: 491,
+    imageUrl: '/src/assets/images/post_artist_desk_1795754923452.jpg',
+    templateId: 'tpl-illustration-scene',
+    aspectClass: 'aspect-square',
+    createdAt: Date.now() - 1000 * 60 * 60 * 26,
+  },
+  {
+    id: 'post-social-drop',
+    title: 'Autumn Studio Drop — Editable Launch Card',
+    creatorName: 'Priya Nair',
+    creatorHandle: '@priyastudio',
+    creatorAvatarColor: '#E11D74',
+    category: 'Social Media',
+    description:
+      'Multi-layer square launch card featuring editable starburst geometry, layered halo gradients, and serif display type.',
+    dimensions: '1080 × 1080 px',
+    palette: ['#7C3AED', '#E11D74', '#C084FC', '#F8DDF0', '#1E1533'],
+    likes: 215,
+    templateId: 'tpl-social-launch',
+    aspectClass: 'aspect-square',
+    createdAt: Date.now() - 1000 * 60 * 60 * 32,
+  },
+  {
+    id: 'post-icon-emblem',
+    title: 'Prism Squircle — Vector App Icon',
+    creatorName: 'Liam O’Connor',
+    creatorHandle: '@liamicons',
+    creatorAvatarColor: '#7C3AED',
+    category: 'Icons',
+    description:
+      'Precision 512px vector icon tile with diagonal ultraviolet gradient fill and crisp four-point emblem ready for SVG export.',
+    dimensions: '512 × 512 px',
+    palette: ['#7C3AED', '#A855F7', '#E11D74', '#FFFFFF'],
+    likes: 178,
+    templateId: 'tpl-icon-studio',
+    aspectClass: 'aspect-square',
+    createdAt: Date.now() - 1000 * 60 * 60 * 40,
+  },
+  {
+    id: 'post-editorial-banner',
+    title: 'Design Without Compromise — Hero Header',
+    creatorName: 'Nadia Al-Mansoor',
+    creatorHandle: '@nadiagraphics',
+    creatorAvatarColor: '#FF5E3A',
+    category: 'Branding',
+    description:
+      'High-impact wide hero banner pairing deep plum gradient depth with glowing lavender rings and crisp headline typography.',
+    dimensions: '1600 × 640 px',
+    palette: ['#29243A', '#7C3AED', '#EC4899', '#F8DDF0'],
+    likes: 243,
+    templateId: 'tpl-banner-hero',
+    aspectClass: 'aspect-[16/9]',
+    createdAt: Date.now() - 1000 * 60 * 60 * 48,
+  },
+];
+
+export function loadUserPublishedPosts(): CreativePost[] {
+  try {
+    const raw = localStorage.getItem(POSTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CreativePost[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveUserPublishedPost(post: CreativePost): CreativePost[] {
+  const existing = loadUserPublishedPosts();
+  const next = [post, ...existing].slice(0, 24);
+  try {
+    localStorage.setItem(POSTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage limit errors gracefully
+  }
+  return next;
+}
+
+export function loadLikedPostIds(): string[] {
+  try {
+    const raw = localStorage.getItem(LIKES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLikedPostIds(ids: string[]): void {
+  try {
+    localStorage.setItem(LIKES_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore
+  }
+}
