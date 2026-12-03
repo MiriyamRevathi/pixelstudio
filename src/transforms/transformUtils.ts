@@ -135,3 +135,140 @@ export function applyHandleResize(
 
   let left = initial.x;
   let right = initial.x + initW;
+  let top = initial.y;
+  let bottom = initial.y + initH;
+
+  if (handle.includes('w')) left = Math.min(right - 4, localPt.x);
+  if (handle.includes('e')) right = Math.max(left + 4, localPt.x);
+  if (handle.includes('n')) top = Math.min(bottom - 4, localPt.y);
+  if (handle.includes('s')) bottom = Math.max(top + 4, localPt.y);
+
+  let nextW = Math.max(4, right - left);
+  let nextH = Math.max(4, bottom - top);
+
+  if (maintainAspect && initH > 0) {
+    const aspect = initW / initH;
+    if (handle === 'n' || handle === 's') {
+      nextW = nextH * aspect;
+    } else if (handle === 'e' || handle === 'w') {
+      nextH = nextW / aspect;
+    } else {
+      const scaleW = nextW / initW;
+      const scaleH = nextH / initH;
+      const uniform = Math.max(scaleW, scaleH);
+      nextW = Math.max(4, initW * uniform);
+      nextH = Math.max(4, initH * uniform);
+      if (handle.includes('w')) left = right - nextW;
+      if (handle.includes('n')) top = bottom - nextH;
+    }
+  }
+
+  return {
+    ...initial,
+    x: Math.round(left),
+    y: Math.round(top),
+    width: Math.round(nextW),
+    height: Math.round(nextH),
+    scaleX: 1,
+    scaleY: 1,
+  };
+}
+
+export function computeRotationAngle(center: Point2D, pointer: Point2D, snap15 = false): number {
+  const rad = Math.atan2(pointer.y - center.y, pointer.x - center.x);
+  let deg = (rad * 180) / Math.PI + 90;
+  if (deg > 180) deg -= 360;
+  if (deg <= -180) deg += 360;
+  if (snap15) {
+    deg = Math.round(deg / 15) * 15;
+  }
+  return Math.round(deg);
+}
+
+export function flipTransformHorizontal(t: Transform): Transform {
+  return { ...t, flipX: !t.flipX };
+}
+
+export function flipTransformVertical(t: Transform): Transform {
+  return { ...t, flipY: !t.flipY };
+}
+
+export interface SnapResult {
+  x: number;
+  y: number;
+  snappedX: number | null;
+  snappedY: number | null;
+}
+
+export function snapTransformPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  docWidth: number,
+  docHeight: number,
+  options: {
+    snapToGrid: boolean;
+    gridSize: number;
+    snapToGuides: boolean;
+    guides: GuideLine[];
+    snapToEdges: boolean;
+    threshold?: number;
+  }
+): SnapResult {
+  const threshold = options.threshold ?? 6;
+  let outX = x;
+  let outY = y;
+  let snappedX: number | null = null;
+  let snappedY: number | null = null;
+
+  const xTargets: number[] = [];
+  const yTargets: number[] = [];
+
+  if (options.snapToEdges) {
+    xTargets.push(0, docWidth / 2, docWidth);
+    yTargets.push(0, docHeight / 2, docHeight);
+  }
+  if (options.snapToGuides) {
+    for (const g of options.guides) {
+      if (g.orientation === 'vertical') xTargets.push(g.position);
+      else yTargets.push(g.position);
+    }
+  }
+
+  // Check edges and center against targets
+  const xOffsets = [0, width / 2, width];
+  let bestDx = threshold + 1;
+  for (const target of xTargets) {
+    for (const offset of xOffsets) {
+      const dist = Math.abs(x + offset - target);
+      if (dist < bestDx) {
+        bestDx = dist;
+        outX = target - offset;
+        snappedX = target;
+      }
+    }
+  }
+
+  const yOffsets = [0, height / 2, height];
+  let bestDy = threshold + 1;
+  for (const target of yTargets) {
+    for (const offset of yOffsets) {
+      const dist = Math.abs(y + offset - target);
+      if (dist < bestDy) {
+        bestDy = dist;
+        outY = target - offset;
+        snappedY = target;
+      }
+    }
+  }
+
+  if (snappedX === null && options.snapToGrid && options.gridSize > 1) {
+    outX = Math.round(x / options.gridSize) * options.gridSize;
+  }
+  if (snappedY === null && options.snapToGrid && options.gridSize > 1) {
+    outY = Math.round(y / options.gridSize) * options.gridSize;
+  }
+
+  return { x: Math.round(outX), y: Math.round(outY), snappedX, snappedY };
+}
