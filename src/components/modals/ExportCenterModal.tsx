@@ -119,3 +119,124 @@ export const ExportCenterModal: React.FC = () => {
                         : 'border-[#E8E1F0] bg-white text-[#473E5C] hover:bg-[#FAF8FF]'
                     }`}
                   >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-[#81798F]">
+                {formats.find((f) => f.id === format)?.desc}
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-[#81798F]">Filename</label>
+              <input
+                value={filename}
+                onChange={(e) => setFilename(e.target.value)}
+                className="w-full rounded-md border border-[#E8E1F0] bg-[#FAF8FF] px-2.5 py-1.5 text-xs"
+              />
+            </div>
+
+            {(format === 'png' || format === 'jpeg' || format === 'webp') && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#81798F]">Output Dimensions</span>
+                  <button
+                    type="button"
+                    onClick={() => setLockAspect(!lockAspect)}
+                    className="flex items-center gap-1 text-[11px] text-[#7148C9] hover:underline"
+                  >
+                    {lockAspect ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                    {lockAspect ? 'Aspect Locked' : 'Free Aspect'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex items-center justify-between rounded-md border border-[#E8E1F0] px-2.5 py-1.5">
+                    <span className="text-[#81798F]">W</span>
+                    <input
+                      type="number"
+                      min={16}
+                      max={8192}
+                      value={width}
+                      onChange={(e) => handleWidthChange(Number(e.target.value))}
+                      className="w-20 text-right font-mono tabular-nums outline-none"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between rounded-md border border-[#E8E1F0] px-2.5 py-1.5">
+                    <span className="text-[#81798F]">H</span>
+                    <input
+                      type="number"
+                      min={16}
+                      max={8192}
+                      value={height}
+                      onChange={(e) => handleHeightChange(Number(e.target.value))}
+                      className="w-20 text-right font-mono tabular-nums outline-none"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {(format === 'jpeg' || format === 'webp') && (
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] font-medium text-[#81798F] w-16">Quality</span>
+                <input
+                  type="range"
+                  min={20}
+                  max={100}
+                  value={quality}
+                  onChange={(e) => setQuality(Number(e.target.value))}
+                  className="studio-slider flex-1"
+                />
+                <span className="w-9 text-right font-mono tabular-nums">{quality}%</span>
+              </div>
+            )}
+
+            {(format === 'png' || format === 'webp' || format === 'svg') && (
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={transparentBg}
+                  onChange={(e) => setTransparentBg(e.target.checked)}
+                  className="accent-[#7148C9]"
+                />
+                <span>Transparent background (omit solid canvas backdrop)</span>
+              </label>
+            )}
+
+            {format === 'jpeg' && (
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-[#81798F]">Matte Background Color (for transparent areas)</span>
+                <input
+                  type="color"
+                  value={bgFill}
+                  onChange={(e) => setBgFill(e.target.value)}
+                  className="h-7 w-9 cursor-pointer rounded border border-[#E8E1F0]"
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8E1F0]">
+              <button
+                type="button"
+                onClick={() => useStudioStore.getState().setActiveModal('none')}
+                className="rounded-md border border-[#E8E1F0] px-3.5 py-2 text-xs font-medium hover:bg-[#FAF8FF]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExport()}
+                className="flex items-center gap-1.5 rounded-md bg-[#7148C9] px-4 py-2 text-xs font-semibold text-white hover:bg-[#5A35AA] disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {exporting ? 'Exporting...' : `Download ${format === 'pxstudio' ? '.pxstudio.json' : format.toUpperCase()}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
