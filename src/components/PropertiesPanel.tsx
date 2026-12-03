@@ -215,3 +215,221 @@ export const PropertiesPanel: React.FC = () => {
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex rounded border border-[#E8E1F0] bg-[#FAF8FF] p-0.5">
+                    {(
+                      [
+                        ['left', <AlignLeft key="l" className="h-3.5 w-3.5" />],
+                        ['center', <AlignCenter key="c" className="h-3.5 w-3.5" />],
+                        ['right', <AlignRight key="r" className="h-3.5 w-3.5" />],
+                      ] as const
+                    ).map(([align, icon]) => (
+                      <button
+                        key={align}
+                        type="button"
+                        onClick={() =>
+                          useStudioStore.getState().updateLayer(
+                            layer.id,
+                            { text: { ...layer.text, align } },
+                            'Text Alignment'
+                          )
+                        }
+                        className={`rounded p-1 ${
+                          layer.text.align === align
+                            ? 'bg-white text-[#7148C9] shadow-xs'
+                            : 'text-[#81798F]'
+                        }`}
+                      >
+                        {icon}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={layer.text.textTransform}
+                    onChange={(e) =>
+                      useStudioStore.getState().updateLayer(
+                        layer.id,
+                        { text: { ...layer.text, textTransform: e.target.value as TextTransformMode } },
+                        'Text Case'
+                      )
+                    }
+                    className="rounded border border-[#E8E1F0] bg-white px-2 py-1 text-[11px]"
+                  >
+                    <option value="none">As Typed</option>
+                    <option value="uppercase">UPPERCASE</option>
+                    <option value="lowercase">lowercase</option>
+                    <option value="capitalize">Title Case</option>
+                  </select>
+
+                  <input
+                    type="color"
+                    value={layer.text.color}
+                    onChange={(e) =>
+                      useStudioStore.getState().updateLayer(
+                        layer.id,
+                        { text: { ...layer.text, color: e.target.value } },
+                        'Text Color'
+                      )
+                    }
+                    title="Text Color"
+                    className="h-7 w-8 cursor-pointer rounded border border-[#E8E1F0] bg-white"
+                  />
+                </div>
+
+                {/* Text Outline */}
+                <div className="flex items-center justify-between pt-1">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={layer.text.outlineEnabled}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(
+                          layer.id,
+                          { text: { ...layer.text, outlineEnabled: e.target.checked } },
+                          'Toggle Text Outline'
+                        )
+                      }
+                      className="accent-[#7148C9]"
+                    />
+                    <span>Text Outline</span>
+                  </label>
+                  {layer.text.outlineEnabled && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={layer.text.outlineColor}
+                        onChange={(e) =>
+                          useStudioStore.getState().updateLayer(layer.id, {
+                            text: { ...layer.text, outlineColor: e.target.value },
+                          })
+                        }
+                        className="h-5 w-6 rounded border border-[#E8E1F0]"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={layer.text.outlineWidth}
+                        onChange={(e) =>
+                          useStudioStore.getState().updateLayer(layer.id, {
+                            text: { ...layer.text, outlineWidth: Math.max(1, Number(e.target.value)) },
+                          })
+                        }
+                        className="w-12 rounded border border-[#E8E1F0] px-1 py-0.5 font-mono text-[11px]"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Section>
+          )}
+
+          {/* Vector Appearance Controls */}
+          {layer.type === 'vector' && (
+            <Section title="Vector Appearance">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#81798F]">Fill</span>
+                  <select
+                    value={layer.vector.fillType}
+                    onChange={(e) => {
+                      const fillType = e.target.value as 'none' | 'solid' | 'gradient';
+                      useStudioStore.getState().updateLayer(
+                        layer.id,
+                        {
+                          vector: {
+                            ...layer.vector,
+                            fillType,
+                            fillGradient:
+                              fillType === 'gradient'
+                                ? layer.vector.fillGradient ?? {
+                                    type: 'linear',
+                                    angle: 135,
+                                    stops: [
+                                      { offset: 0, color: '#A78BFA' },
+                                      { offset: 1, color: '#7148C9' },
+                                    ],
+                                  }
+                                : layer.vector.fillGradient,
+                          },
+                        },
+                        'Change Vector Fill'
+                      );
+                    }}
+                    className="rounded border border-[#E8E1F0] bg-white px-2 py-1 text-xs"
+                  >
+                    <option value="solid">Solid</option>
+                    <option value="gradient">Gradient</option>
+                    <option value="none">None</option>
+                  </select>
+                  {layer.vector.fillType === 'solid' && (
+                    <input
+                      type="color"
+                      value={layer.vector.fillColor}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          vector: { ...layer.vector, fillColor: e.target.value },
+                        })
+                      }
+                      className="h-6 w-8 cursor-pointer rounded border border-[#E8E1F0]"
+                    />
+                  )}
+                </div>
+
+                {layer.vector.fillType === 'gradient' && layer.vector.fillGradient && (
+                  <div className="space-y-1.5 rounded border border-[#E8E1F0] bg-[#FAF8FF] p-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#81798F]">Stops</span>
+                      <div className="flex items-center gap-1.5">
+                        {layer.vector.fillGradient.stops.map((stop, idx) => (
+                          <input
+                            key={idx}
+                            type="color"
+                            value={stop.color}
+                            onChange={(e) => {
+                              const stops = layer.vector.fillGradient!.stops.map((s, i) =>
+                                i === idx ? { ...s, color: e.target.value } : s
+                              );
+                              useStudioStore.getState().updateLayer(layer.id, {
+                                vector: {
+                                  ...layer.vector,
+                                  fillGradient: { ...layer.vector.fillGradient!, stops },
+                                },
+                              });
+                            }}
+                            className="h-5 w-7 cursor-pointer rounded border border-[#E8E1F0]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-[#81798F]">Angle</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={360}
+                        value={layer.vector.fillGradient.angle}
+                        onChange={(e) =>
+                          useStudioStore.getState().updateLayer(layer.id, {
+                            vector: {
+                              ...layer.vector,
+                              fillGradient: {
+                                ...layer.vector.fillGradient!,
+                                angle: Number(e.target.value),
+                              },
+                            },
+                          })
+                        }
+                        className="studio-slider flex-1"
+                      />
+                      <span className="font-mono text-[10px] tabular-nums">
+                        {layer.vector.fillGradient.angle}°
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={layer.vector.strokeEnabled}
