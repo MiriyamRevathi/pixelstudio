@@ -1,0 +1,289 @@
+import {
+  createRasterLayer,
+  createTextLayer,
+  createVectorLayer,
+  generateId,
+} from '../layers/layerUtils';
+import { buildPolygonPoints } from '../vectors/vectorUtils';
+import type { DocumentBackground, Layer, StudioDocument } from '../types/document';
+
+export interface DocumentPreset {
+  id: string;
+  name: string;
+  category:
+    | 'Social Media'
+    | 'Posters'
+    | 'Logos'
+    | 'Illustrations'
+    | 'Wallpapers'
+    | 'Icons'
+    | 'Presentations'
+    | 'Website Graphics';
+  width: number;
+  height: number;
+  dpi: number;
+  description: string;
+}
+
+export const DOCUMENT_PRESETS: DocumentPreset[] = [
+  { id: 'ig-square', name: 'Social Square Post', category: 'Social Media', width: 1080, height: 1080, dpi: 72, description: '1:1 feed graphic' },
+  { id: 'ig-story', name: 'Vertical Story', category: 'Social Media', width: 1080, height: 1920, dpi: 72, description: '9:16 vertical story' },
+  { id: 'poster-a3', name: 'Exhibition Poster', category: 'Posters', width: 1200, height: 1600, dpi: 300, description: '3:4 print poster' },
+  { id: 'flyer-std', name: 'Event Flyer', category: 'Posters', width: 1000, height: 1400, dpi: 300, description: 'A5 studio flyer' },
+  { id: 'logo-sq', name: 'Brand Logo Mark', category: 'Logos', width: 800, height: 800, dpi: 300, description: 'Scalable brand emblem' },
+  { id: 'illus-art', name: 'Illustration Canvas', category: 'Illustrations', width: 1400, height: 1000, dpi: 300, description: 'High-res painting board' },
+  { id: 'wallpaper-hd', name: 'Desktop Wallpaper', category: 'Wallpapers', width: 1920, height: 1080, dpi: 72, description: '16:9 widescreen display' },
+  { id: 'icon-app', name: 'App Icon Tile', category: 'Icons', width: 512, height: 512, dpi: 144, description: '512px crisp vector icon' },
+  { id: 'deck-slide', name: 'Presentation Slide', category: 'Presentations', width: 1600, height: 900, dpi: 150, description: '16:9 keynote graphic' },
+  { id: 'web-banner', name: 'Website Hero Banner', category: 'Website Graphics', width: 1600, height: 640, dpi: 72, description: 'Wide editorial header' },
+];
+
+export function createBlankDocument(options: {
+  name: string;
+  width: number;
+  height: number;
+  dpi?: number;
+  background?: DocumentBackground;
+}): StudioDocument {
+  const now = Date.now();
+  const width = Math.max(16, Math.min(8192, Math.round(options.width)));
+  const height = Math.max(16, Math.min(8192, Math.round(options.height)));
+  const paintLayer = createRasterLayer(width, height, 'Layer 1');
+
+  return {
+    id: generateId('doc'),
+    name: options.name.trim() || 'Untitled Design',
+    width,
+    height,
+    dpi: options.dpi ?? 72,
+    background: options.background ?? { type: 'solid', color: '#FFFFFF' },
+    layers: [paintLayer],
+    guides: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export interface StudioTemplate {
+  id: string;
+  name: string;
+  category:
+    | 'Social Media'
+    | 'Posters'
+    | 'Flyers'
+    | 'Banners'
+    | 'Logos'
+    | 'Wallpapers'
+    | 'Profile Graphics'
+    | 'Illustrations'
+    | 'Icons';
+  width: number;
+  height: number;
+  accentColor: string;
+  secondaryColor: string;
+  description: string;
+  build: () => StudioDocument;
+}
+
+function makeDocFromLayers(
+  name: string,
+  width: number,
+  height: number,
+  dpi: number,
+  background: DocumentBackground,
+  layers: Layer[]
+): StudioDocument {
+  const now = Date.now();
+  return {
+    id: generateId('doc'),
+    name,
+    width,
+    height,
+    dpi,
+    background,
+    layers,
+    guides: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export const STUDIO_TEMPLATES: StudioTemplate[] = [
+  {
+    id: 'tpl-social-launch',
+    name: 'Botanical Studio Drop',
+    category: 'Social Media',
+    width: 1080,
+    height: 1080,
+    accentColor: '#7148C9',
+    secondaryColor: '#F8DDF0',
+    description: 'Editable square launch post with layered vector arch & editorial type',
+    build: () =>
+      makeDocFromLayers(
+        'Botanical Studio Drop',
+        1080,
+        1080,
+        72,
+        {
+          type: 'gradient',
+          color: '#FAF8FF',
+          gradient: {
+            type: 'linear',
+            angle: 135,
+            stops: [
+              { offset: 0, color: '#FAF8FF' },
+              { offset: 0.55, color: '#F3EEFF' },
+              { offset: 1, color: '#F8DDF0' },
+            ],
+          },
+        },
+        [
+          createVectorLayer(
+            {
+              kind: 'ellipse',
+              fillType: 'gradient',
+              fillColor: '#A78BFA',
+              fillOpacity: 0.35,
+              fillGradient: {
+                type: 'radial',
+                angle: 0,
+                stops: [
+                  { offset: 0, color: '#A78BFA' },
+                  { offset: 1, color: '#F8DDF0' },
+                ],
+              },
+              strokeEnabled: false,
+              strokeColor: '#7148C9',
+              strokeWidth: 0,
+              strokeOpacity: 1,
+              strokeCap: 'round',
+              strokeJoin: 'round',
+              closed: true,
+            },
+            140,
+            120,
+            800,
+            800,
+            'Soft Halo'
+          ),
+          createVectorLayer(
+            {
+              kind: 'rect',
+              fillType: 'solid',
+              fillColor: '#FFFFFF',
+              fillOpacity: 0.92,
+              strokeEnabled: true,
+              strokeColor: '#E8E1F0',
+              strokeWidth: 3,
+              strokeOpacity: 1,
+              strokeCap: 'round',
+              strokeJoin: 'round',
+              cornerRadius: 36,
+              closed: true,
+            },
+            110,
+            110,
+            860,
+            860,
+            'Frame Card'
+          ),
+          createVectorLayer(
+            {
+              kind: 'polygon',
+              fillType: 'gradient',
+              fillColor: '#7148C9',
+              fillOpacity: 1,
+              fillGradient: {
+                type: 'linear',
+                angle: 45,
+                stops: [
+                  { offset: 0, color: '#7148C9' },
+                  { offset: 1, color: '#DB2777' },
+                ],
+              },
+              strokeEnabled: false,
+              strokeColor: '#29243A',
+              strokeWidth: 0,
+              strokeOpacity: 1,
+              strokeCap: 'round',
+              strokeJoin: 'round',
+              sides: 8,
+              starInnerRatio: 0.52,
+              points: buildPolygonPoints(180, 180, 8, 0.52),
+              closed: true,
+            },
+            720,
+            175,
+            180,
+            180,
+            'Accent Starburst'
+          ),
+          createTextLayer(
+            {
+              content: 'AUTUMN COLLECTION · 2026',
+              fontFamily: '"Plus Jakarta Sans", "Avenir Next", sans-serif',
+              fontSize: 26,
+              fontWeight: 600,
+              fontStyle: 'normal',
+              letterSpacing: 4,
+              lineHeight: 1.2,
+              align: 'left',
+              color: '#7148C9',
+              textTransform: 'uppercase',
+              outlineEnabled: false,
+              outlineColor: '#29243A',
+              outlineWidth: 0,
+            },
+            180,
+            210,
+            520,
+            50,
+            'Eyebrow Label'
+          ),
+          createTextLayer(
+            {
+              content: 'Lavender\nAtelier\nEdition',
+              fontFamily: 'Georgia, "Times New Roman", serif',
+              fontSize: 112,
+              fontWeight: 700,
+              fontStyle: 'normal',
+              letterSpacing: -2,
+              lineHeight: 1.05,
+              align: 'left',
+              color: '#29243A',
+              textTransform: 'none',
+              outlineEnabled: false,
+              outlineColor: '#FFFFFF',
+              outlineWidth: 0,
+            },
+            180,
+            300,
+            720,
+            400,
+            'Main Headline'
+          ),
+          createTextLayer(
+            {
+              content: 'Crafted geometric prints & botanical studies — open studio exhibition.',
+              fontFamily: '"Plus Jakarta Sans", "Avenir Next", sans-serif',
+              fontSize: 32,
+              fontWeight: 400,
+              fontStyle: 'normal',
+              letterSpacing: 0,
+              lineHeight: 1.45,
+              align: 'left',
+              color: '#81798F',
+              textTransform: 'none',
+              outlineEnabled: false,
+              outlineColor: '#29243A',
+              outlineWidth: 0,
+            },
+            180,
+            740,
+            680,
+            130,
+            'Subheadline'
+          ),
+          createRasterLayer(1080, 1080, 'Sketch Overlay'),
+        ]
+      ),
