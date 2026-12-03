@@ -343,3 +343,176 @@ export function parseSvgToLayers(svgString: string, docWidth: number, docHeight:
   const svgW = viewBox && viewBox.length === 4 ? viewBox[2] : Number(svgEl.getAttribute('width')) || docWidth;
   const svgH = viewBox && viewBox.length === 4 ? viewBox[3] : Number(svgEl.getAttribute('height')) || docHeight;
   const scale = Math.min(1, (docWidth * 0.8) / Math.max(1, svgW), (docHeight * 0.8) / Math.max(1, svgH));
+  const offsetX = Math.round((docWidth - svgW * scale) / 2);
+  const offsetY = Math.round((docHeight - svgH * scale) / 2);
+
+  const elements = svgEl.querySelectorAll('rect, circle, ellipse, line, polygon, polyline, text');
+  elements.forEach((el, index) => {
+    const tag = el.tagName.toLowerCase();
+    const fillRaw = el.getAttribute('fill') || '#7148C9';
+    const strokeRaw = el.getAttribute('stroke') || 'none';
+    const strokeWidth = Number(el.getAttribute('stroke-width')) || 2;
+    const fillType: VectorObject['fillType'] =
+      fillRaw === 'none' || fillRaw === 'transparent' ? 'none' : 'solid';
+    const fillColor = fillRaw.startsWith('#') ? fillRaw : '#7148C9';
+    const strokeEnabled = strokeRaw !== 'none' && strokeRaw !== '';
+    const strokeColor = strokeRaw.startsWith('#') ? strokeRaw : '#29243A';
+
+    if (tag === 'rect') {
+      const x = (Number(el.getAttribute('x')) || 0) * scale + offsetX;
+      const y = (Number(el.getAttribute('y')) || 0) * scale + offsetY;
+      const w = (Number(el.getAttribute('width')) || 100) * scale;
+      const h = (Number(el.getAttribute('height')) || 100) * scale;
+      const rx = (Number(el.getAttribute('rx')) || 0) * scale;
+      const vl: VectorLayer = createVectorLayer(
+        {
+          kind: 'rect',
+          fillType,
+          fillColor,
+          fillOpacity: 1,
+          strokeEnabled,
+          strokeColor,
+          strokeWidth,
+          strokeOpacity: 1,
+          strokeCap: 'round',
+          strokeJoin: 'round',
+          cornerRadius: rx,
+          closed: true,
+        },
+        Math.round(x),
+        Math.round(y),
+        Math.round(w),
+        Math.round(h),
+        `SVG Rect ${index + 1}`
+      );
+      layers.push(vl);
+    } else if (tag === 'circle' || tag === 'ellipse') {
+      const cx = Number(el.getAttribute('cx')) || 0;
+      const cy = Number(el.getAttribute('cy')) || 0;
+      const rx = Number(el.getAttribute(tag === 'circle' ? 'r' : 'rx')) || 40;
+      const ry = Number(el.getAttribute(tag === 'circle' ? 'r' : 'ry')) || 40;
+      const vl = createVectorLayer(
+        {
+          kind: 'ellipse',
+          fillType,
+          fillColor,
+          fillOpacity: 1,
+          strokeEnabled,
+          strokeColor,
+          strokeWidth,
+          strokeOpacity: 1,
+          strokeCap: 'round',
+          strokeJoin: 'round',
+          closed: true,
+        },
+        Math.round((cx - rx) * scale + offsetX),
+        Math.round((cy - ry) * scale + offsetY),
+        Math.round(rx * 2 * scale),
+        Math.round(ry * 2 * scale),
+        `SVG Ellipse ${index + 1}`
+      );
+      layers.push(vl);
+    } else if (tag === 'line') {
+      const x1 = (Number(el.getAttribute('x1')) || 0) * scale + offsetX;
+      const y1 = (Number(el.getAttribute('y1')) || 0) * scale + offsetY;
+      const x2 = (Number(el.getAttribute('x2')) || 100) * scale + offsetX;
+      const y2 = (Number(el.getAttribute('y2')) || 100) * scale + offsetY;
+      const minX = Math.min(x1, x2);
+      const minY = Math.min(y1, y2);
+      const w = Math.max(4, Math.abs(x2 - x1));
+      const h = Math.max(4, Math.abs(y2 - y1));
+      const vl = createVectorLayer(
+        {
+          kind: 'line',
+          fillType: 'none',
+          fillColor: '#7148C9',
+          fillOpacity: 1,
+          strokeEnabled: true,
+          strokeColor: strokeEnabled ? strokeColor : '#29243A',
+          strokeWidth,
+          strokeOpacity: 1,
+          strokeCap: 'round',
+          strokeJoin: 'round',
+          points: [
+            { x: x1 - minX, y: y1 - minY },
+            { x: x2 - minX, y: y2 - minY },
+          ],
+          closed: false,
+        },
+        Math.round(minX),
+        Math.round(minY),
+        Math.round(w),
+        Math.round(h),
+        `SVG Line ${index + 1}`
+      );
+      layers.push(vl);
+    } else if (tag === 'polygon' || tag === 'polyline') {
+      const ptsRaw = (el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+      const pts: PathNode[] = [];
+      for (let i = 0; i + 1 < ptsRaw.length; i += 2) {
+        pts.push({ x: ptsRaw[i] * scale + offsetX, y: ptsRaw[i + 1] * scale + offsetY });
+      }
+      if (pts.length >= 2) {
+        const minX = Math.min(...pts.map((p) => p.x));
+        const minY = Math.min(...pts.map((p) => p.y));
+        const maxX = Math.max(...pts.map((p) => p.x));
+        const maxY = Math.max(...pts.map((p) => p.y));
+        const normPts = pts.map((p) => ({ x: p.x - minX, y: p.y - minY }));
+        const vl = createVectorLayer(
+          {
+            kind: 'path',
+            fillType: tag === 'polyline' ? 'none' : fillType,
+            fillColor,
+            fillOpacity: 1,
+            strokeEnabled: tag === 'polyline' ? true : strokeEnabled,
+            strokeColor,
+            strokeWidth,
+            strokeOpacity: 1,
+            strokeCap: 'round',
+            strokeJoin: 'round',
+            points: normPts,
+            closed: tag === 'polygon',
+          },
+          Math.round(minX),
+          Math.round(minY),
+          Math.max(8, Math.round(maxX - minX)),
+          Math.max(8, Math.round(maxY - minY)),
+          `SVG Path ${index + 1}`
+        );
+        layers.push(vl);
+      }
+    } else if (tag === 'text') {
+      const content = el.textContent?.trim();
+      if (content) {
+        const x = (Number(el.getAttribute('x')) || 40) * scale + offsetX;
+        const y = (Number(el.getAttribute('y')) || 60) * scale + offsetY;
+        const fontSize = Math.max(12, Math.round((Number(el.getAttribute('font-size')) || 32) * scale));
+        const tl: TextLayer = createTextLayer(
+          {
+            content,
+            fontFamily: el.getAttribute('font-family') || 'Plus Jakarta Sans, sans-serif',
+            fontSize,
+            fontWeight: Number(el.getAttribute('font-weight')) || 600,
+            fontStyle: 'normal',
+            letterSpacing: 0,
+            lineHeight: 1.25,
+            align: 'left',
+            color: fillColor,
+            textTransform: 'none',
+            outlineEnabled: false,
+            outlineColor: '#29243A',
+            outlineWidth: 2,
+          },
+          Math.round(x),
+          Math.round(Math.max(0, y - fontSize)),
+          Math.max(180, Math.round(content.length * fontSize * 0.65)),
+          Math.round(fontSize * 1.6),
+          `SVG Text ${index + 1}`
+        );
+        layers.push(tl);
+      }
+    }
+  });
+
+  return layers;
+}
