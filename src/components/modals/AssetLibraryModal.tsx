@@ -95,3 +95,101 @@ export const AssetLibraryModal: React.FC = () => {
                     : 'text-[#473E5C] hover:bg-white'
                 }`}
               >
+                <Folder className="h-3.5 w-3.5" />
+                <span className="truncate">{f}</span>
+              </button>
+            ))}
+          </aside>
+
+          {/* Main Grid */}
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1F0] p-3">
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search assets..."
+                className="w-56 rounded-md border border-[#E8E1F0] bg-[#FAF8FF] px-2.5 py-1.5 text-xs"
+              />
+              <div className="flex items-center gap-2">
+                <select
+                  value={uploadFolder}
+                  onChange={(e) => setUploadFolder(e.target.value)}
+                  className="rounded-md border border-[#E8E1F0] bg-white px-2 py-1.5 text-xs"
+                >
+                  {DEFAULT_FOLDERS.filter((f) => f !== 'All').map((f) => (
+                    <option key={f} value={f}>
+                      Folder: {f}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => inputRef.current?.click()}
+                  className="flex items-center gap-1.5 rounded-md bg-[#7148C9] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#5A35AA]"
+                >
+                  <Upload className="h-3.5 w-3.5" /> Import Assets
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {filtered.length === 0 ? (
+                <div className="flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-[#D8CEEA] text-center">
+                  <Upload className="h-7 w-7 text-[#A78BFA]" />
+                  <p className="mt-2 text-xs font-medium text-[#29243A]">No assets in this folder</p>
+                  <p className="mt-0.5 text-[11px] text-[#81798F]">
+                    Import PNG, JPEG, WebP, or SVG graphics to reuse across projects.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {filtered.map((asset) => (
+                    <div
+                      key={asset.id}
+                      className="group overflow-hidden rounded-lg border border-[#E8E1F0] bg-white"
+                    >
+                      <div className="checkerboard-bg flex h-28 items-center justify-center p-2">
+                        <img
+                          src={asset.dataUrl}
+                          alt={asset.name}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
+                      <div className="p-2">
+                        <div className="truncate text-xs font-medium text-[#29243A]">
+                          {asset.name}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#81798F] tabular-nums">
+                          {asset.width} × {asset.height} · {asset.folder}
+                        </div>
+                        <div className="mt-2 flex items-center gap-1">
+                          {doc && (
+                            <button
+                              type="button"
+                              onClick={() => void useStudioStore.getState().placeAssetOnCanvas(asset)}
+                              className="flex flex-1 items-center justify-center gap-1 rounded bg-[#F3EEFF] py-1 text-[11px] font-medium text-[#7148C9] hover:bg-[#E9DEFF]"
+                            >
+                              <Plus className="h-3 w-3" /> Place
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void useStudioStore.getState().removeAsset(asset.id)}
+                            title="Delete Asset"
+                            className="rounded p-1 text-[#81798F] hover:bg-[#F8DDF0] hover:text-[#C83E6B]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
