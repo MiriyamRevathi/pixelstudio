@@ -108,3 +108,113 @@ export const AuthModal: React.FC = () => {
                   ? 'bg-white text-[#E11D74] shadow-xs'
                   : 'text-[#6F6386] hover:text-[#1E1533]'
               }`}
+            >
+              Sign Up Free
+            </button>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 rounded-lg border border-[#FBCFE8] bg-[#FFF1F6] px-3 py-2 text-xs font-medium text-[#BE123C]"
+            >
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3.5 text-xs">
+            {mode === 'signup' && (
+              <>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#3D3354]">Full Name</label>
+                  <input
+                    required
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Maya Lin"
+                    className="w-full rounded-lg border border-[#E5DAF3] bg-[#FCF9FF] px-3 py-2 text-xs text-[#1E1533] focus:border-[#7C3AED] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#3D3354]">Creative Discipline</label>
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                    className="w-full rounded-lg border border-[#E5DAF3] bg-[#FCF9FF] px-3 py-2 text-xs text-[#1E1533]"
+                  >
+                    <option value="Graphic Designer">Graphic Designer</option>
+                    <option value="Digital Illustrator">Digital Illustrator</option>
+                    <option value="Brand & Type Designer">Brand & Type Designer</option>
+                    <option value="Content Creator">Content Creator</option>
+                    <option value="Hobby Artist">Hobby Artist</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="mb-1 block font-semibold text-[#3D3354]">Email Address</label>
+              <input
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@studio.art"
+                className="w-full rounded-lg border border-[#E5DAF3] bg-[#FCF9FF] px-3 py-2 text-xs text-[#1E1533] focus:border-[#7C3AED] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-[#3D3354]">Password</label>
+              <input
+                required
+                type="password"
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                className="w-full rounded-lg border border-[#E5DAF3] bg-[#FCF9FF] px-3 py-2 text-xs text-[#1E1533] focus:border-[#7C3AED] focus:bg-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#7C3AED] via-[#C026D3] to-[#E11D74] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:opacity-95 transition-opacity disabled:opacity-50"
+            >
+              <span>
+                {submitting
+                  ? 'Please wait...'
+                  : mode === 'login'
+                    ? 'Log In & Enter Studio'
+                    : 'Create Account & Enter Studio'}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </form>
+
+          <div className="my-4 flex items-center gap-3">
+            <div className="h-px flex-1 bg-[#EAE2F5]" />
+            <span className="text-[11px] text-[#81798F]">or try immediately</span>
+            <div className="h-px flex-1 bg-[#EAE2F5]" />
+          </div>
+
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleDemoLogin()}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E5DAF3] bg-[#FAF6FF] px-4 py-2.5 text-xs font-semibold text-[#7C3AED] hover:bg-[#F3EAFF] transition-colors"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#FF5E3A]" />
+            Continue as Demo Creator (Maya Lin)
+          </button>
+
+          <p className="mt-3 text-center text-[11px] text-[#81798F]">
+            Accounts and artwork are stored privately in your local browser storage.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
