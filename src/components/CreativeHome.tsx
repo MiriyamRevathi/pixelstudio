@@ -330,3 +330,170 @@ export const CreativeHome: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {(section === 'overview' ? recentProjects.slice(0, 4) : recentProjects).map(
+                    (proj) => (
+                      <div
+                        key={proj.id}
+                        className="group overflow-hidden rounded-xl border border-[#E8E1F0] bg-white transition-colors hover:border-[#A78BFA]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void useStudioStore.getState().openProjectById(proj.id)}
+                          className="block w-full text-left"
+                        >
+                          <div className="checkerboard-bg flex h-40 w-full items-center justify-center overflow-hidden border-b border-[#E8E1F0] p-3">
+                            {proj.thumbnailDataUrl ? (
+                              <img
+                                src={proj.thumbnailDataUrl}
+                                alt={proj.name}
+                                className="max-h-full max-w-full rounded shadow-xs object-contain"
+                              />
+                            ) : (
+                              <LayoutGrid className="h-8 w-8 text-[#A78BFA]" />
+                            )}
+                          </div>
+                        </button>
+                        <div className="flex items-center justify-between gap-2 p-3">
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => void useStudioStore.getState().openProjectById(proj.id)}
+                              className="block truncate text-xs font-semibold text-[#29243A] hover:text-[#7148C9]"
+                            >
+                              {proj.name}
+                            </button>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#81798F] tabular-nums">
+                              <span>
+                                {proj.width}×{proj.height}
+                              </span>
+                              <span>·</span>
+                              <span>{proj.layerCount} layers</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Duplicate Project"
+                              onClick={() =>
+                                void useStudioStore.getState().duplicateSavedProject(proj.id)
+                              }
+                              className="rounded p-1.5 text-[#81798F] hover:bg-[#F3EEFF] hover:text-[#7148C9]"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Delete Project"
+                              onClick={() =>
+                                void useStudioStore.getState().deleteSavedProject(proj.id)
+                              }
+                              className="rounded p-1.5 text-[#81798F] hover:bg-[#F8DDF0] hover:text-[#C83E6B]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Editable Templates Library */}
+          {(section === 'overview' || section === 'templates') && (
+            <section className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-[#29243A]">Editable Design Templates</h2>
+                  <p className="text-xs text-[#81798F]">
+                    Every template opens with live vector shapes, text layers, and customizable backgrounds.
+                  </p>
+                </div>
+
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search templates..."
+                  className="w-full sm:w-56 rounded-lg border border-[#E8E1F0] bg-white px-3 py-1.5 text-xs text-[#29243A] placeholder:text-[#81798F]"
+                />
+              </div>
+
+              {/* Interactive Filter Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TEMPLATE_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setTemplateCat(cat)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      templateCat === cat
+                        ? 'bg-[#7148C9] text-white'
+                        : 'border border-[#E8E1F0] bg-white text-[#473E5C] hover:bg-[#F3EEFF]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredTemplates.map((tpl) => (
+                  <TemplateCard
+                    key={tpl.id}
+                    template={tpl}
+                    thumb={templateThumbs[tpl.id]}
+                    onOpen={() => useStudioStore.getState().openTemplate(tpl.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+const TemplateCard: React.FC<{
+  template: StudioTemplate;
+  thumb?: string;
+  onOpen: () => void;
+}> = ({ template, thumb, onOpen }) => (
+  <button
+    type="button"
+    onClick={onOpen}
+    className="group flex flex-col overflow-hidden rounded-xl border border-[#E8E1F0] bg-white text-left transition-colors hover:border-[#A78BFA]"
+  >
+    <div className="flex h-44 w-full items-center justify-center overflow-hidden border-b border-[#E8E1F0] bg-[#F1EDF8] p-4">
+      {thumb ? (
+        <img
+          src={thumb}
+          alt={template.name}
+          className="max-h-full max-w-full rounded shadow-sm object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+        />
+      ) : (
+        <div
+          style={{
+            background: `linear-gradient(135deg, ${template.accentColor}, ${template.secondaryColor})`,
+          }}
+          className="h-24 w-24 rounded-lg"
+        />
+      )}
+    </div>
+    <div className="p-4">
+      <div className="text-sm font-semibold text-[#29243A] group-hover:text-[#7148C9]">
+        {template.name}
+      </div>
+      <div className="mt-1 flex items-center gap-2 text-xs text-[#81798F] tabular-nums">
+        <span>{template.category}</span>
+        <span aria-hidden="true">·</span>
+        <span>
+          {template.width} × {template.height} px
+        </span>
+      </div>
+      <p className="mt-1.5 text-xs text-[#81798F] line-clamp-2">{template.description}</p>
+    </div>
+  </button>
+);
