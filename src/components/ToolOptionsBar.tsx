@@ -260,3 +260,135 @@ export const ToolOptionsBar: React.FC = () => {
             <span className="text-[#81798F] whitespace-nowrap">Click canvas to add text</span>
           </>
         )}
+
+        {activeTool === 'move' && (
+          <div className="flex items-center gap-1">
+            <span className="mr-1 text-[#81798F] whitespace-nowrap">Transform</span>
+            <SmallIconBtn title="Flip Horizontal" onClick={() => useStudioStore.getState().flipActiveLayer('horizontal')}>
+              <FlipHorizontal2 className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Flip Vertical" onClick={() => useStudioStore.getState().flipActiveLayer('vertical')}>
+              <FlipVertical2 className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Rotate 90° Clockwise" onClick={() => useStudioStore.getState().rotateActiveLayer(90)}>
+              <RotateCw className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <div className="mx-1.5 h-4 w-px bg-[#E8E1F0]" />
+            <span className="mr-1 text-[#81798F] whitespace-nowrap">Align</span>
+            <SmallIconBtn title="Align Left" onClick={() => useStudioStore.getState().alignActiveLayer('left')}>
+              <AlignStartVertical className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Center Horizontal" onClick={() => useStudioStore.getState().alignActiveLayer('center-h')}>
+              <AlignCenterVertical className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Align Right" onClick={() => useStudioStore.getState().alignActiveLayer('right')}>
+              <AlignEndVertical className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Align Top" onClick={() => useStudioStore.getState().alignActiveLayer('top')}>
+              <AlignStartHorizontal className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Center Vertical" onClick={() => useStudioStore.getState().alignActiveLayer('center-v')}>
+              <AlignCenterHorizontal className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+            <SmallIconBtn title="Align Bottom" onClick={() => useStudioStore.getState().alignActiveLayer('bottom')}>
+              <AlignEndHorizontal className="h-3.5 w-3.5" />
+            </SmallIconBtn>
+          </div>
+        )}
+
+        {isSelect && (
+          <div className="flex items-center gap-2">
+            <span className="text-[#81798F] whitespace-nowrap">
+              {selection
+                ? `${selection.width} × ${selection.height} px${selection.inverted ? ' (Inverted)' : ''}`
+                : 'Drag on canvas to create selection'}
+            </span>
+            {selection && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => useStudioStore.getState().invertActiveSelection()}
+                  className="rounded border border-[#E8E1F0] bg-white px-2 py-0.5 text-xs hover:bg-[#F3EEFF] whitespace-nowrap"
+                >
+                  Invert
+                </button>
+                <button
+                  type="button"
+                  onClick={() => useStudioStore.getState().fillSelectedPixels(primaryColor)}
+                  className="rounded border border-[#E8E1F0] bg-white px-2 py-0.5 text-xs hover:bg-[#F3EEFF] whitespace-nowrap"
+                >
+                  Fill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => useStudioStore.getState().clearSelectedPixels()}
+                  className="rounded border border-[#E8E1F0] bg-white px-2 py-0.5 text-xs hover:bg-[#F3EEFF] whitespace-nowrap"
+                >
+                  Clear Pixels
+                </button>
+                <button
+                  type="button"
+                  onClick={() => useStudioStore.getState().clearSelection()}
+                  className="rounded bg-[#E9DEFF] px-2 py-0.5 text-xs font-medium text-[#7148C9] hover:bg-[#DDD0FE] whitespace-nowrap"
+                >
+                  Deselect
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {activeTool === 'node-edit' && (
+          <span className="text-[#81798F] whitespace-nowrap">
+            Drag white anchor circles on any active Vector Polygon, Path, or Line layer to reshape geometry.
+          </span>
+        )}
+        {activeTool === 'eyedropper' && (
+          <span className="text-[#81798F] whitespace-nowrap">
+            Click anywhere on the canvas to sample a color into your primary swatch.
+          </span>
+        )}
+        {activeTool === 'hand' && (
+          <span className="text-[#81798F] whitespace-nowrap">
+            Drag to pan around the workspace. Hold Spacebar with any tool to pan temporarily.
+          </span>
+        )}
+        {activeTool === 'zoom' && (
+          <span className="text-[#81798F] whitespace-nowrap">
+            Click to zoom in, Alt+Click to zoom out, or use Ctrl/Cmd + Scroll wheel.
+          </span>
+        )}
+        {activeTool === 'crop' && (
+          <span className="text-[#81798F] whitespace-nowrap">
+            Drag handles to frame the crop area, then click Apply Crop below the canvas.
+          </span>
+        )}
+      </div>
+
+      {/* Right Shortcut to Effects Studio */}
+      <button
+        type="button"
+        onClick={() => useStudioStore.getState().setActiveModal('effects')}
+        className="flex items-center gap-1.5 rounded-md border border-[#E8E1F0] bg-white px-2.5 py-1 text-xs font-medium text-[#7148C9] hover:bg-[#F3EEFF] transition-colors shrink-0 whitespace-nowrap"
+      >
+        <Sliders className="h-3.5 w-3.5" />
+        Effects Studio
+      </button>
+    </div>
+  );
+};
+
+const SmallIconBtn: React.FC<{ title: string; onClick: () => void; children: React.ReactNode }> = ({
+  title,
+  onClick,
+  children,
+}) => (
+  <button
+    type="button"
+    title={title}
+    onClick={onClick}
+    className="flex h-6 w-6 items-center justify-center rounded text-[#29243A] hover:bg-[#E9DEFF] hover:text-[#7148C9] transition-colors"
+  >
+    {children}
+  </button>
+);
