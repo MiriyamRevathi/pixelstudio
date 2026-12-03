@@ -360,3 +360,366 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     fontFamily: '"Plus Jakarta Sans", "Avenir Next", "Segoe UI", sans-serif',
     fontSize: 56,
     fontWeight: 700,
+    fontStyle: 'normal',
+    letterSpacing: 0,
+    lineHeight: 1.2,
+    align: 'left',
+    textTransform: 'none',
+    outlineEnabled: false,
+    outlineColor: '#29243A',
+    outlineWidth: 2,
+  },
+
+  selection: null,
+  cropRect: null,
+
+  zoom: 0.75,
+  panX: 0,
+  panY: 0,
+  cursorPos: null,
+
+  preferences: DEFAULT_PREFERENCES,
+  history: createInitialHistoryState(45),
+  isDirty: false,
+  lastSavedAt: null,
+  toastMessage: null,
+
+  recentProjects: [],
+  assets: [],
+  renderVersion: 0,
+
+  activeModal: 'none',
+  rightTab: 'layers',
+  pendingGuard: null,
+  previewEffect: null,
+  isFullscreen: false,
+
+  initFromStorage: async () => {
+    const [projects, assets, savedPrefs, savedPalettes] = await Promise.all([
+      listProjectsFromDb(),
+      listAssetsFromDb(),
+      loadSettingFromDb<WorkspacePreferences>('preferences'),
+      loadSettingFromDb<SwatchPalette[]>('palettes'),
+    ]);
+    set({
+      recentProjects: projects,
+      assets,
+      currentUser: getCurrentSessionUser(),
+      creativePosts: [...loadUserPublishedPosts(), ...SEEDED_CREATIVE_POSTS],
+      likedPostIds: loadLikedPostIds(),
+      preferences: savedPrefs ? { ...DEFAULT_PREFERENCES, ...savedPrefs } : DEFAULT_PREFERENCES,
+      palettes: savedPalettes && savedPalettes.length > 0 ? savedPalettes : DEFAULT_SWATCH_PALETTES,
+    });
+  },
+
+  setView: (view) => {
+    if (view !== 'landing' && !get().currentUser) {
+      get().requireAuth('Log in to enter the PixelStudio workspace.', () => set({ view }));
+      return;
+    }
+    set({ view });
+  },
+
+  requireAuth: (reason, action) => {
+    if (get().currentUser) {
+      action();
+      return;
+    }
+    set({
+      authModalOpen: true,
+      authPromptReason: reason,
+      pendingAuthAction: action,
+    });
+  },
+
+  closeAuthModal: () =>
+    set({ authModalOpen: false, authPromptReason: null, pendingAuthAction: null }),
+
+  signIn: async (input) => {
+    const user = await signInLocalUser(input);
+    const pending = get().pendingAuthAction;
+    set({
+      currentUser: user,
+      authModalOpen: false,
+      authPromptReason: null,
+      pendingAuthAction: null,
+      toastMessage: `Welcome back, ${user.name}`,
+    });
+    if (pending) pending();
+  },
+
+  signUp: async (input) => {
+    const user = await signUpLocalUser(input);
+    const pending = get().pendingAuthAction;
+    set({
+      currentUser: user,
+      authModalOpen: false,
+      authPromptReason: null,
+      pendingAuthAction: null,
+      toastMessage: `Welcome to PixelStudio, ${user.name}!`,
+    });
+    if (pending) pending();
+  },
+
+  signInAsDemo: async () => {
+    const user = await signInDemoCreator();
+    const pending = get().pendingAuthAction;
+    set({
+      currentUser: user,
+      authModalOpen: false,
+      authPromptReason: null,
+      pendingAuthAction: null,
+      toastMessage: `Signed in as ${user.name}`,
+    });
+    if (pending) pending();
+  },
+
+  signOut: () => {
+    signOutLocalUser();
+    set({
+      currentUser: null,
+      view: 'landing',
+      activeModal: 'none',
+      toastMessage: 'Signed out of PixelStudio',
+    });
+  },
+
+  toggleLikePost: (postId) => {
+    const existing = get().likedPostIds;
+    const next = existing.includes(postId)
+      ? existing.filter((id) => id !== postId)
+      : [...existing, postId];
+    saveLikedPostIds(next);
+    set({ likedPostIds: next });
+  },
+
+  publishCurrentCanvasAsPost: ({ title, category, description, previewDataUrl }) => {
+    const { document, currentUser, primaryColor, secondaryColor } = get();
+    if (!document || !currentUser) return;
+    const newPost: CreativePost = {
+      id: generateId('post'),
+      title,
+      creatorName: currentUser.name,
+      creatorHandle: currentUser.handle,
+      creatorAvatarColor: currentUser.avatarColor,
+      category,
+      description:
+        description || 'Original digital artwork created in PixelStudio.',
+      dimensions: `${document.width} × ${document.height} px`,
+      palette: [primaryColor, secondaryColor, '#FF5E3A', '#F59E0B'],
+      likes: 1,
+      imageUrl: previewDataUrl,
+      aspectClass:
+        document.width > document.height * 1.3
+          ? 'aspect-[16/9]'
+          : document.height > document.width * 1.15
+            ? 'aspect-[3/4]'
+            : 'aspect-square',
+      createdAt: Date.now(),
+      isUserPublished: true,
+    };
+    const userPosts = saveUserPublishedPost(newPost);
+    set({
+      creativePosts: [...userPosts, ...SEEDED_CREATIVE_POSTS],
+      activeModal: 'none',
+      toastMessage: `Published "${title}" to Creative Showcase!`,
+    });
+  },
+
+  setActiveModal: (activeModal) => set({ activeModal }),
+  setRightTab: (rightTab) => set({ rightTab }),
+  setToast: (toastMessage) => set({ toastMessage }),
+
+  requestGuardedAction: (title, message, action) => {
+    const { isDirty, document } = get();
+    if (!isDirty || !document) {
+      action();
+      return;
+    }
+    set({
+      pendingGuard: {
+        title,
+        message,
+        onDiscard: () => {
+          set({ pendingGuard: null, isDirty: false });
+          action();
+        },
+      },
+    });
+  },
+
+  clearPendingGuard: () => set({ pendingGuard: null }),
+
+  toggleFullscreen: () => {
+    if (typeof document === 'undefined') return;
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+      set({ isFullscreen: true });
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+      set({ isFullscreen: false });
+    }
+  },
+
+  createNewDocument: (opts) => {
+    canvasBuffers.clearAll();
+    const doc = createBlankDocument(opts);
+    hydrateBlankBuffers(doc);
+    const bitmaps = collectDocumentBitmaps(doc);
+    const initialSnap = createHistorySnapshot(doc, bitmaps, 'New Document', true);
+    const history = pushHistorySnapshot(
+      createInitialHistoryState(get().preferences.maxHistoryStates),
+      initialSnap
+    );
+
+    set({
+      view: 'editor',
+      document: doc,
+      activeLayerId: doc.layers[0]?.id ?? null,
+      selectedLayerIds: doc.layers[0] ? [doc.layers[0].id] : [],
+      selection: null,
+      cropRect: null,
+      history,
+      isDirty: false,
+      lastSavedAt: null,
+      activeModal: 'none',
+      renderVersion: get().renderVersion + 1,
+    });
+    get().resetViewport();
+  },
+
+  openTemplate: (templateId) => {
+    const tpl = STUDIO_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return;
+    canvasBuffers.clearAll();
+    const doc = tpl.build();
+    hydrateBlankBuffers(doc);
+    const bitmaps = collectDocumentBitmaps(doc);
+    const initialSnap = createHistorySnapshot(doc, bitmaps, `Template: ${tpl.name}`, true);
+    const history = pushHistorySnapshot(
+      createInitialHistoryState(get().preferences.maxHistoryStates),
+      initialSnap
+    );
+    const topLayer = doc.layers[doc.layers.length - 1];
+
+    set({
+      view: 'editor',
+      document: doc,
+      activeLayerId: topLayer?.id ?? null,
+      selectedLayerIds: topLayer ? [topLayer.id] : [],
+      selection: null,
+      cropRect: null,
+      history,
+      isDirty: false,
+      lastSavedAt: null,
+      activeModal: 'none',
+      renderVersion: get().renderVersion + 1,
+      toastMessage: `Opened editable template "${tpl.name}"`,
+    });
+    get().resetViewport();
+  },
+
+  openProjectById: async (id) => {
+    const rec = await loadProjectFromDb(id);
+    if (!rec) {
+      set({ toastMessage: 'Project could not be found in local storage.' });
+      return;
+    }
+    canvasBuffers.clearAll();
+    const doc = structuredClone(rec.file.document);
+    await restoreBuffersFromMap(doc, rec.file.bitmaps);
+    const bitmaps = collectDocumentBitmaps(doc);
+    const snap = createHistorySnapshot(doc, bitmaps, 'Opened Project', true);
+    const history = pushHistorySnapshot(
+      createInitialHistoryState(get().preferences.maxHistoryStates),
+      snap
+    );
+    const topLayer = doc.layers[doc.layers.length - 1];
+    set({
+      view: 'editor',
+      document: doc,
+      activeLayerId: topLayer?.id ?? null,
+      selectedLayerIds: topLayer ? [topLayer.id] : [],
+      selection: null,
+      cropRect: null,
+      history,
+      isDirty: false,
+      lastSavedAt: rec.meta.updatedAt,
+      activeModal: 'none',
+      renderVersion: get().renderVersion + 1,
+      toastMessage: `Loaded "${doc.name}"`,
+    });
+    get().resetViewport();
+  },
+
+  importProjectJson: async (rawJson) => {
+    const parsed = parseSerializedProject(rawJson);
+    canvasBuffers.clearAll();
+    const doc = structuredClone(parsed.document);
+    await restoreBuffersFromMap(doc, parsed.bitmaps);
+    const bitmaps = collectDocumentBitmaps(doc);
+    const snap = createHistorySnapshot(doc, bitmaps, 'Imported Project', true);
+    const history = pushHistorySnapshot(
+      createInitialHistoryState(get().preferences.maxHistoryStates),
+      snap
+    );
+    const topLayer = doc.layers[doc.layers.length - 1];
+    set({
+      view: 'editor',
+      document: doc,
+      activeLayerId: topLayer?.id ?? null,
+      selectedLayerIds: topLayer ? [topLayer.id] : [],
+      selection: null,
+      cropRect: null,
+      history,
+      isDirty: true,
+      activeModal: 'none',
+      renderVersion: get().renderVersion + 1,
+      toastMessage: `Imported "${doc.name}"`,
+    });
+    get().resetViewport();
+  },
+
+  saveCurrentProject: async (silent = false) => {
+    const { document } = get();
+    if (!document) return;
+    const bitmaps = collectDocumentBitmaps(document);
+    const thumb = renderDocumentThumbnail(document, 320);
+    const meta = await saveProjectToDb(document, bitmaps, thumb);
+    const recentProjects = await listProjectsFromDb();
+    set({
+      document: { ...document, updatedAt: meta.updatedAt },
+      recentProjects,
+      isDirty: false,
+      lastSavedAt: meta.updatedAt,
+      toastMessage: silent ? get().toastMessage : `Saved "${document.name}" locally`,
+    });
+  },
+
+  deleteSavedProject: async (id) => {
+    await deleteProjectFromDb(id);
+    const recentProjects = await listProjectsFromDb();
+    set({ recentProjects, toastMessage: 'Project deleted from local storage' });
+  },
+
+  duplicateSavedProject: async (id) => {
+    await duplicateProjectInDb(id);
+    const recentProjects = await listProjectsFromDb();
+    set({ recentProjects, toastMessage: 'Project duplicated' });
+  },
+
+  renameDocument: (name) => {
+    const { document } = get();
+    if (!document || !name.trim()) return;
+    set({ document: { ...document, name: name.trim() }, isDirty: true });
+  },
+
+  updateDocumentBackground: (background) => {
+    const { document } = get();
+    if (!document) return;
+    set({
+      document: { ...document, background },
+      renderVersion: get().renderVersion + 1,
+    });
+    get().commitHistory('Change Background');
+  },
