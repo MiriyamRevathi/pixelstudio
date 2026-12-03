@@ -118,3 +118,124 @@ export interface VectorObject {
   strokeOpacity: number;
   strokeDash?: number[];
   strokeCap: 'butt' | 'round' | 'square';
+  strokeJoin: 'miter' | 'round' | 'bevel';
+  cornerRadius?: number; // for rect
+  sides?: number; // for polygon (3..12)
+  starInnerRatio?: number; // optional star ratio (0..1)
+  points?: PathNode[]; // relative to layer width/height or local 0..w, 0..h
+  closed?: boolean;
+}
+
+export type TextAlign = 'left' | 'center' | 'right';
+export type TextTransformMode = 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+
+export interface TextObject {
+  content: string;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number; // 300..900
+  fontStyle: 'normal' | 'italic';
+  letterSpacing: number; // px
+  lineHeight: number; // multiplier e.g. 1.3
+  align: TextAlign;
+  color: string;
+  textTransform: TextTransformMode;
+  outlineEnabled: boolean;
+  outlineColor: string;
+  outlineWidth: number;
+}
+
+export interface BaseLayer {
+  id: string;
+  name: string;
+  type: LayerType;
+  parentId: string | null;
+  visible: boolean;
+  locked: boolean;
+  opacity: number; // 0..1
+  blendMode: BlendMode;
+  transform: Transform;
+  effects: LayerEffectStyle;
+  adjustments?: ImageAdjustments;
+  expanded?: boolean; // for group layers
+}
+
+export interface RasterLayer extends BaseLayer {
+  type: 'raster';
+  bitmapId: string;
+  dataUrl?: string; // persisted snapshot
+}
+
+export interface ImageLayer extends BaseLayer {
+  type: 'image';
+  bitmapId: string;
+  sourceDataUrl: string;
+  naturalWidth: number;
+  naturalHeight: number;
+}
+
+export interface VectorLayer extends BaseLayer {
+  type: 'vector';
+  vector: VectorObject;
+}
+
+export interface TextLayer extends BaseLayer {
+  type: 'text';
+  text: TextObject;
+}
+
+export interface AdjustmentLayer extends BaseLayer {
+  type: 'adjustment';
+  adjustments: ImageAdjustments;
+}
+
+export interface GroupLayer extends BaseLayer {
+  type: 'group';
+}
+
+export type Layer =
+  | RasterLayer
+  | ImageLayer
+  | VectorLayer
+  | TextLayer
+  | AdjustmentLayer
+  | GroupLayer;
+
+export type SelectionKind = 'rect' | 'ellipse' | 'lasso';
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface SelectionState {
+  kind: SelectionKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  points?: Point2D[];
+  inverted: boolean;
+}
+
+export interface GuideLine {
+  id: string;
+  orientation: 'horizontal' | 'vertical';
+  position: number; // in document pixels
+}
+
+export interface StudioDocument {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  dpi: number;
+  background: DocumentBackground;
+  layers: Layer[]; // Bottom-to-top rendering order
+  guides: GuideLine[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ToolId =
+  | 'move'
