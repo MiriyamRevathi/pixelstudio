@@ -113,3 +113,118 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) void store.redo();
+        else void store.undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        void store.redo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        store.setActiveModal('export');
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        store.setActiveModal('new-doc');
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        store.clearSelection();
+        return;
+      }
+      if (mod && e.key === '0') {
+        e.preventDefault();
+        store.resetViewport();
+        return;
+      }
+      if (mod && e.key === '1') {
+        e.preventDefault();
+        store.setZoom(1);
+        return;
+      }
+
+      if (!mod && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (TOOL_SHORTCUT_MAP[lower]) {
+          store.setActiveTool(TOOL_SHORTCUT_MAP[lower]);
+          return;
+        }
+        if (lower === 'x') {
+          store.swapColors();
+          return;
+        }
+        if (e.key === '[') {
+          store.updateBrushSettings({ size: Math.max(1, store.brushSettings.size - 4) });
+          return;
+        }
+        if (e.key === ']') {
+          store.updateBrushSettings({ size: Math.min(200, store.brushSettings.size + 4) });
+          return;
+        }
+        if (e.key === '+' || e.key === '=') {
+          store.setZoom(store.zoom * 1.2);
+          return;
+        }
+        if (e.key === '-') {
+          store.setZoom(store.zoom / 1.2);
+          return;
+        }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && store.selection) {
+          e.preventDefault();
+          store.clearSelectedPixels();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return (
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#FCF9FF] text-[#1E1533]">
+      {view === 'landing' || !currentUser ? (
+        <LandingPage />
+      ) : view === 'home' || !doc ? (
+        <CreativeHome />
+      ) : (
+        <>
+          <TopMenuBar />
+          <ToolOptionsBar />
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <ToolPalette />
+            <CanvasWorkspace />
+            <RightSidebar />
+          </div>
+          <StatusBar />
+        </>
+      )}
+
+      {/* Active Modals */}
+      {activeModal === 'new-doc' && <NewDocumentModal />}
+      {activeModal === 'export' && <ExportCenterModal />}
+      {activeModal === 'effects' && <EffectsStudioModal />}
+      {activeModal === 'assets' && <AssetLibraryModal />}
+      {activeModal === 'templates' && <TemplatesModal />}
+      {activeModal === 'resize-canvas' && <ResizeCanvasModal />}
+      {activeModal === 'settings' && <SettingsModal />}
+      {activeModal === 'shortcuts' && <ShortcutsModal />}
+      {activeModal === 'publish-post' && <PublishPostModal />}
+      <AuthModal />
+      <UnsavedGuardModal />
+
+      {/* Transient Feedback Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          className="pointer-events-none fixed bottom-10 left-1/2 z-[80] -translate-x-1/2 rounded-xl border border-[#C084FC] bg-gradient-to-r from-[#1E1533] to-[#4C1D95] px-4 py-2 text-xs font-semibold text-white shadow-lg"
+        >
+          {toastMessage}
+        </div>
+      )}
+    </div>
+  );
+}
