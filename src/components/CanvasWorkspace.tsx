@@ -655,3 +655,331 @@ export const CanvasWorkspace: React.FC = () => {
         e.currentTarget.setPointerCapture(e.pointerId);
         return;
       }
+      if (localClientX < rulerSize && localClientY >= rulerSize) {
+        dragRef.current = {
+          mode: 'ruler-guide',
+          startDoc: docPt,
+          startClient: { x: e.clientX, y: e.clientY },
+          startPan: { x: panX, y: panY },
+          guideOrientation: 'vertical',
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+
+    // Middle mouse, Spacebar, or Hand tool => Pan
+    if (e.button === 1 || spacePressed || activeTool === 'hand') {
+      dragRef.current = {
+        mode: 'pan',
+        startDoc: docPt,
+        startClient: { x: e.clientX, y: e.clientY },
+        startPan: { x: panX, y: panY },
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (e.button !== 0) return;
+
+    // Zoom tool
+    if (activeTool === 'zoom') {
+      const nextZoom = e.altKey ? zoom / 1.3 : zoom * 1.3;
+      useStudioStore.getState().setZoom(Number(nextZoom.toFixed(2)));
+      return;
+    }
+
+    // Eyedropper tool
+    if (activeTool === 'eyedropper') {
+      const canvas = docCanvasRef.current;
+      if (!canvas) return;
+      const px = Math.floor(docPt.x);
+      const py = Math.floor(docPt.y);
+      if (px >= 0 && py >= 0 && px < doc.width && py < doc.height) {
+        const ctx = canvas.getContext('2d');
+        const pixel = ctx?.getImageData(px, py, 1, 1).data;
+        if (pixel) {
+          const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
+          useStudioStore.getState().setPrimaryColor(hex);
+          useStudioStore.getState().setToast(`Sampled ${hex}`);
+        }
+      }
+      return;
+    }
+
+    // Text tool
+    if (activeTool === 'text') {
+      const id = useStudioStore.getState().addTextLayer(docPt.x, docPt.y, 'Studio Heading');
+      if (id) setEditingTextLayerId(id);
+      return;
+    }
+
+    // Pen path tool
+    if (activeTool === 'pen') {
+      // If clicking near first point with >= 3 points, close path
+      if (penPoints.length >= 3) {
+        const dist = Math.hypot(docPt.x - penPoints[0].x, docPt.y - penPoints[0].y);
+        if (dist < 10 / zoom) {
+          finishPenPath(true);
+          return;
+        }
+      }
+      setPenPoints((pts) => [...pts, { x: Math.round(docPt.x), y: Math.round(docPt.y) }]);
+      return;
+    }
+
+    // Node Edit tool
+    if (activeTool === 'node-edit') {
+      const layer = doc.layers.find((l) => l.id === activeLayerId);
+      if (layer && layer.type === 'vector' && layer.vector.points && !isLayerEffectivelyLocked(layer, doc.layers)) {
+        const threshold = 10 / zoom;
+        const idx = layer.vector.points.findIndex(
+          (pt) =>
+            Math.hypot(docPt.x - (layer.transform.x + pt.x), docPt.y - (layer.transform.y + pt.y)) <=
+            threshold
+        );
+        if (idx >= 0) {
+          dragRef.current = {
+            mode: 'node-drag',
+            startDoc: docPt,
+            startClient: { x: e.clientX, y: e.clientY },
+            startPan: { x: panX, y: panY },
+            nodeIndex: idx,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+      }
+      return;
+    }
+
+    // Crop tool
+    if (activeTool === 'crop' && cropRect) {
+      const th = 14 / zoom;
+      let edge: DragState['cropEdge'] = 'move';
+      if (Math.hypot(docPt.x - cropRect.x, docPt.y - cropRect.y) < th) edge = 'nw';
+      else if (Math.hypot(docPt.x - (cropRect.x + cropRect.width), docPt.y - cropRect.y) < th)
+        edge = 'ne';
+      else if (Math.hypot(docPt.x - cropRect.x, docPt.y - (cropRect.y + cropRect.height)) < th)
+        edge = 'sw';
+      else if (
+        Math.hypot(docPt.x - (cropRect.x + cropRect.width), docPt.y - (cropRect.y + cropRect.height)) <
+        th
+      )
+        edge = 'se';
+
+      dragRef.current = {
+        mode: 'crop-drag',
+        startDoc: docPt,
+        startClient: { x: e.clientX, y: e.clientY },
+        startPan: { x: panX, y: panY },
+        initialCrop: { ...cropRect },
+        cropEdge: edge,
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Selection tools
+    if (activeTool === 'select-rect' || activeTool === 'select-ellipse') {
+      dragRef.current = {
+        mode: activeTool,
+        startDoc: docPt,
+        startClient: { x: e.clientX, y: e.clientY },
+        startPan: { x: panX, y: panY },
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (activeTool === 'select-lasso') {
+      dragRef.current = {
+        mode: 'select-lasso',
+        startDoc: docPt,
+        startClient: { x: e.clientX, y: e.clientY },
+        startPan: { x: panX, y: panY },
+        lassoPoints: [docPt],
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Shape drawing tools
+    if (
+      activeTool === 'rect' ||
+      activeTool === 'ellipse' ||
+      activeTool === 'polygon' ||
+      activeTool === 'line'
+    ) {
+      dragRef.current = {
+        mode: 'draw-shape',
+        startDoc: docPt,
+        currentDoc: docPt,
+        startClient: { x: e.clientX, y: e.clientY },
+        startPan: { x: panX, y: panY },
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Move & Transform tool
+    if (activeTool === 'move') {
+      const currentLayer = doc.layers.find((l) => l.id === activeLayerId);
+      if (
+        currentLayer &&
+        currentLayer.visible &&
+        currentLayer.type !== 'group' &&
+        currentLayer.type !== 'adjustment' &&
+        !isLayerEffectivelyLocked(currentLayer, doc.layers)
+      ) {
+        const hitHandle = hitTestTransformHandle(docPt, currentLayer.transform, zoom);
+        if (hitHandle === 'rotate') {
+          dragRef.current = {
+            mode: 'rotate-layer',
+            startDoc: docPt,
+            startClient: { x: e.clientX, y: e.clientY },
+            startPan: { x: panX, y: panY },
+            initialTransform: { ...currentLayer.transform },
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+        if (hitHandle) {
+          dragRef.current = {
+            mode: 'resize-layer',
+            startDoc: docPt,
+            startClient: { x: e.clientX, y: e.clientY },
+            startPan: { x: panX, y: panY },
+            initialTransform: { ...currentLayer.transform },
+            handle: hitHandle,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+
+      // Hit-test topmost non-locked layer under pointer
+      let target = currentLayer;
+      if (!target || !isPointInTransform(docPt, target.transform, 4 / zoom) || target.type === 'raster') {
+        for (let i = doc.layers.length - 1; i >= 0; i--) {
+          const cand = doc.layers[i];
+          if (!cand.visible || cand.type === 'group' || cand.type === 'adjustment') continue;
+          if (cand.type !== 'raster' && isPointInTransform(docPt, cand.transform, 4 / zoom)) {
+            target = cand;
+            useStudioStore.getState().selectLayer(cand.id);
+            break;
+          }
+        }
+      }
+
+      if (target && !isLayerEffectivelyLocked(target, doc.layers) && target.type !== 'group') {
+        dragRef.current = {
+          mode: 'move-layer',
+          startDoc: docPt,
+          startClient: { x: e.clientX, y: e.clientY },
+          startPan: { x: panX, y: panY },
+          initialTransform: { ...target.transform },
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
+
+    // Raster Drawing tools
+    if (isDrawingTool(activeTool)) {
+      let targetLayer = doc.layers.find((l) => l.id === activeLayerId);
+      if (!targetLayer || targetLayer.type !== 'raster') {
+        // Automatically add a fresh paint layer so users can always paint seamlessly
+        const newId = useStudioStore.getState().addRasterLayer('Paint Layer');
+        const updatedDoc = useStudioStore.getState().document;
+        targetLayer = updatedDoc?.layers.find((l) => l.id === newId);
+      }
+      if (!targetLayer || targetLayer.type !== 'raster') return;
+      if (isLayerEffectivelyLocked(targetLayer, doc.layers)) {
+        useStudioStore.getState().setToast('Active layer is locked. Unlock it to draw.');
+        return;
+      }
+
+      const buf = canvasBuffers.ensureBuffer(targetLayer.bitmapId, doc.width, doc.height);
+      const ctx = buf.getContext('2d');
+      if (!ctx) return;
+
+      const localPt = worldToLocalPoint(docPt, targetLayer.transform);
+      const pressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.75;
+      const session = startStrokeSession(activeTool, primaryColor, brushSettings, {
+        x: localPt.x,
+        y: localPt.y,
+        pressure,
+      });
+
+      drawStrokeSegment(ctx, session, { x: localPt.x, y: localPt.y, pressure }, selection, doc.width, doc.height);
+      canvasBuffers.invalidateCache(targetLayer.bitmapId);
+      compositeDocument();
+
+      dragRef.current = {
+        mode: 'draw',
+        startDoc: docPt,
+        startClient: { x: e.clientX, y: e.clientY },
+        startPan: { x: panX, y: panY },
+        strokeSession: session,
+        strokeLayerBitmapId: targetLayer.bitmapId,
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!doc) return;
+    const docPt = clientToDoc(e.clientX, e.clientY);
+    setHoverDoc(docPt);
+    useStudioStore.getState().setCursorPos({ x: Math.round(docPt.x), y: Math.round(docPt.y) });
+
+    const drag = dragRef.current;
+    if (drag.mode === 'none') return;
+
+    if (drag.mode === 'pan') {
+      const dx = e.clientX - drag.startClient.x;
+      const dy = e.clientY - drag.startClient.y;
+      useStudioStore.getState().setPan(drag.startPan.x + dx, drag.startPan.y + dy);
+      return;
+    }
+
+    if (drag.mode === 'draw' && drag.strokeSession && drag.strokeLayerBitmapId) {
+      const layer = doc.layers.find((l) => l.id === activeLayerId);
+      if (!layer) return;
+      const buf = canvasBuffers.getBuffer(drag.strokeLayerBitmapId);
+      const ctx = buf?.getContext('2d');
+      if (!ctx) return;
+      const localPt = worldToLocalPoint(docPt, layer.transform);
+      const pressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.75;
+      drawStrokeSegment(
+        ctx,
+        drag.strokeSession,
+        { x: localPt.x, y: localPt.y, pressure },
+        selection,
+        doc.width,
+        doc.height
+      );
+      canvasBuffers.invalidateCache(drag.strokeLayerBitmapId);
+      compositeDocument();
+      return;
+    }
+
+    if (drag.mode === 'move-layer' && drag.initialTransform && activeLayerId) {
+      const dx = docPt.x - drag.startDoc.x;
+      const dy = docPt.y - drag.startDoc.y;
+      const rawX = drag.initialTransform.x + dx;
+      const rawY = drag.initialTransform.y + dy;
+      const { width, height } = getEffectiveSize(drag.initialTransform);
+      const snapped = snapTransformPosition(rawX, rawY, width, height, doc.width, doc.height, {
+        snapToGrid: preferences.snapToGrid,
+        gridSize: preferences.gridSize,
+        snapToGuides: preferences.snapToGuides,
+        guides: doc.guides,
+        snapToEdges: preferences.snapToEdges,
+      });
+      setSnapLines({ x: snapped.snappedX, y: snapped.snappedY });
+      useStudioStore.getState().updateLayerTransform(activeLayerId, { x: snapped.x, y: snapped.y });
+      return;
+    }
+
+    if (drag.mode === 'resize-layer' && drag.initialTransform && drag.handle && activeLayerId) {
