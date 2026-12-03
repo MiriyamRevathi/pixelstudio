@@ -110,3 +110,116 @@ export const LayersPanel: React.FC = () => {
               activeLayer &&
               useStudioStore
                 .getState()
+                .updateLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })
+            }
+            onPointerUp={() => useStudioStore.getState().commitHistory('Adjust Opacity')}
+            className="studio-slider flex-1"
+          />
+          <span className="w-9 text-right font-mono text-[11px] text-[#29243A] tabular-nums">
+            {Math.round((activeLayer?.opacity ?? 1) * 100)}%
+          </span>
+        </div>
+      </div>
+
+      {/* Layer Stack List */}
+      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        {displayRows.map(({ layer, actualIndex }) => {
+          const isSelected = selectedLayerIds.includes(layer.id);
+          const isActive = activeLayerId === layer.id;
+          const isChild = layer.parentId !== null;
+          const thumb = thumbnails[layer.id];
+
+          return (
+            <div
+              key={layer.id}
+              draggable
+              onDragStart={() => setDragFromIdx(actualIndex)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                if (dragFromIdx !== null && dragFromIdx !== actualIndex) {
+                  useStudioStore.getState().reorderLayer(dragFromIdx, actualIndex);
+                }
+                setDragFromIdx(null);
+              }}
+              onClick={(e) =>
+                useStudioStore.getState().selectLayer(layer.id, e.shiftKey || e.ctrlKey || e.metaKey)
+              }
+              className={`group flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs transition-colors cursor-pointer ${
+                isChild ? 'ml-4' : ''
+              } ${
+                isActive
+                  ? 'border-[#A78BFA] bg-[#F3EEFF] text-[#29243A]'
+                  : isSelected
+                    ? 'border-[#E8E1F0] bg-[#FAF8FF] text-[#29243A]'
+                    : 'border-transparent hover:border-[#E8E1F0] hover:bg-[#FAF8FF]'
+              }`}
+            >
+              {/* Visibility toggle */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  useStudioStore.getState().toggleLayerVisibility(layer.id);
+                }}
+                title={layer.visible ? 'Hide Layer' : 'Show Layer'}
+                className={`p-0.5 rounded hover:bg-[#E9DEFF] ${
+                  layer.visible ? 'text-[#473E5C]' : 'text-[#C2B8D4]'
+                }`}
+              >
+                {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              </button>
+
+              {/* Thumbnail or Type Badge */}
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-[#E8E1F0] bg-white">
+                {thumb ? (
+                  <img
+                    src={thumb}
+                    alt={`${layer.name} preview`}
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  renderLayerIcon(layer)
+                )}
+              </div>
+
+              {/* Layer Name + Type metadata */}
+              <div className="min-w-0 flex-1">
+                {renamingId === layer.id ? (
+                  <input
+                    autoFocus
+                    value={renameDraft}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={() => {
+                      useStudioStore.getState().renameLayer(layer.id, renameDraft);
+                      setRenamingId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        useStudioStore.getState().renameLayer(layer.id, renameDraft);
+                        setRenamingId(null);
+                      }
+                      if (e.key === 'Escape') setRenamingId(null);
+                    }}
+                    className="w-full rounded border border-[#7148C9] bg-white px-1 py-0.5 text-xs"
+                  />
+                ) : (
+                  <div
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setRenamingId(layer.id);
+                      setRenameDraft(layer.name);
+                    }}
+                    className="truncate font-medium text-[#29243A]"
+                  >
+                    {layer.name}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5 text-[10px] text-[#81798F]">
+                  <span className="capitalize">{layer.type}</span>
+                  <span>·</span>
+                  <span className="tabular-nums">{Math.round(layer.opacity * 100)}%</span>
+                </div>
+              </div>
+
+              {/* Lock toggle */}
