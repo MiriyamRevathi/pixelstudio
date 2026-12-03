@@ -983,3 +983,332 @@ export const CanvasWorkspace: React.FC = () => {
     }
 
     if (drag.mode === 'resize-layer' && drag.initialTransform && drag.handle && activeLayerId) {
+      const next = applyHandleResize(
+        drag.initialTransform,
+        drag.handle as Exclude<TransformHandleId, 'rotate'>,
+        docPt,
+        e.shiftKey
+      );
+      useStudioStore.getState().updateLayerTransform(activeLayerId, next);
+      return;
+    }
+
+    if (drag.mode === 'rotate-layer' && drag.initialTransform && activeLayerId) {
+      const center = getTransformCenter(drag.initialTransform);
+      const angle = computeRotationAngle(center, docPt, e.shiftKey);
+      useStudioStore.getState().updateLayerTransform(activeLayerId, { rotation: angle });
+      return;
+    }
+
+    if (drag.mode === 'select-rect' || drag.mode === 'select-ellipse') {
+      const kind = drag.mode === 'select-rect' ? 'rect' : 'ellipse';
+      const sel = createRectSelection(drag.startDoc.x, drag.startDoc.y, docPt.x, docPt.y, kind);
+      useStudioStore.getState().setSelection(sel);
+      return;
+    }
+
+    if (drag.mode === 'select-lasso' && drag.lassoPoints) {
+      const last = drag.lassoPoints[drag.lassoPoints.length - 1];
+      if (Math.hypot(docPt.x - last.x, docPt.y - last.y) > 4 / zoom) {
+        drag.lassoPoints.push(docPt);
+        useStudioStore.getState().bumpRenderVersion();
+      }
+      return;
+    }
+
+    if (drag.mode === 'draw-shape') {
+      drag.currentDoc = docPt;
+      useStudioStore.getState().bumpRenderVersion();
+      return;
+    }
+
+    if (drag.mode === 'node-drag' && drag.nodeIndex !== undefined && activeLayerId) {
+      const layer = doc.layers.find((l) => l.id === activeLayerId) as VectorLayer | undefined;
+      if (layer && layer.type === 'vector' && layer.vector.points) {
+        const nextPts = layer.vector.points.map((pt, i) =>
+          i === drag.nodeIndex
+            ? {
+                ...pt,
+                x: Math.round(docPt.x - layer.transform.x),
+                y: Math.round(docPt.y - layer.transform.y),
+              }
+            : pt
+        );
+        useStudioStore
+          .getState()
+          .updateLayer(activeLayerId, { vector: { ...layer.vector, points: nextPts } });
+      }
+      return;
+    }
+
+    if (drag.mode === 'crop-drag' && drag.initialCrop && drag.cropEdge) {
+      const dx = docPt.x - drag.startDoc.x;
+      const dy = docPt.y - drag.startDoc.y;
+      const c = { ...drag.initialCrop };
+      if (drag.cropEdge === 'move') {
+        c.x = Math.max(0, Math.min(doc.width - c.width, Math.round(c.x + dx)));
+        c.y = Math.max(0, Math.min(doc.height - c.height, Math.round(c.y + dy)));
+      } else {
+        let left = c.x;
+        let top = c.y;
+        let right = c.x + c.width;
+        let bottom = c.y + c.height;
+        if (drag.cropEdge.includes('w')) left = Math.max(0, Math.min(right - 24, Math.round(left + dx)));
+        if (drag.cropEdge.includes('e')) right = Math.min(doc.width, Math.max(left + 24, Math.round(right + dx)));
+        if (drag.cropEdge.includes('n')) top = Math.max(0, Math.min(bottom - 24, Math.round(top + dy)));
+        if (drag.cropEdge.includes('s')) bottom = Math.min(doc.height, Math.max(top + 24, Math.round(bottom + dy)));
+        c.x = left;
+        c.y = top;
+        c.width = right - left;
+        c.height = bottom - top;
+      }
+      useStudioStore.getState().setCropRect(c);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (drag.mode === 'none') return;
+
+    const docPt = clientToDoc(e.clientX, e.clientY);
+
+    if (drag.mode === 'ruler-guide' && drag.guideOrientation && doc) {
+      const pos = drag.guideOrientation === 'horizontal' ? docPt.y : docPt.x;
+      if (pos >= 0 && pos <= (drag.guideOrientation === 'horizontal' ? doc.height : doc.width)) {
+        useStudioStore.getState().addGuide(drag.guideOrientation, pos);
+      }
+    } else if (drag.mode === 'draw') {
+      const label = activeTool === 'eraser' ? 'Erase Stroke' : 'Brush Stroke';
+      useStudioStore.getState().bumpRenderVersion();
+      useStudioStore.getState().commitHistory(label);
+    } else if (drag.mode === 'move-layer') {
+      setSnapLines({ x: null, y: null });
+      useStudioStore.getState().commitHistory('Move Layer');
+    } else if (drag.mode === 'resize-layer') {
+      useStudioStore.getState().commitHistory('Resize Layer');
+    } else if (drag.mode === 'rotate-layer') {
+      useStudioStore.getState().commitHistory('Rotate Layer');
+    } else if (drag.mode === 'node-drag') {
+      useStudioStore.getState().commitHistory('Edit Vector Node');
+    } else if (drag.mode === 'select-lasso' && drag.lassoPoints) {
+      const sel = createLassoSelection(drag.lassoPoints);
+      useStudioStore.getState().setSelection(sel);
+    } else if (drag.mode === 'draw-shape') {
+      const x1 = drag.startDoc.x;
+      const y1 = drag.startDoc.y;
+      const x2 = docPt.x;
+      const y2 = docPt.y;
+      const minX = Math.min(x1, x2);
+      const minY = Math.min(y1, y2);
+      const w = Math.max(8, Math.round(Math.abs(x2 - x1)));
+      const h = Math.max(8, Math.round(Math.abs(y2 - y1)));
+      if (w > 4 || h > 4) {
+        const kind =
+          activeTool === 'rect'
+            ? 'rect'
+            : activeTool === 'ellipse'
+              ? 'ellipse'
+              : activeTool === 'polygon'
+                ? 'polygon'
+                : 'line';
+        const pts =
+          kind === 'line'
+            ? [
+                { x: Math.round(x1 - minX), y: Math.round(y1 - minY) },
+                { x: Math.round(x2 - minX), y: Math.round(y2 - minY) },
+              ]
+            : undefined;
+        const vec = createVectorFromTool(kind, shapeSettings, w, h, pts);
+        useStudioStore.getState().addVectorLayer(vec, Math.round(minX), Math.round(minY), w, h);
+      }
+    }
+
+    dragRef.current = {
+      mode: 'none',
+      startDoc: { x: 0, y: 0 },
+      startClient: { x: 0, y: 0 },
+      startPan: { x: panX, y: panY },
+    };
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!doc) return;
+    if (activeTool === 'pen' && penPoints.length >= 2) {
+      finishPenPath(false);
+      return;
+    }
+    const docPt = clientToDoc(e.clientX, e.clientY);
+    for (let i = doc.layers.length - 1; i >= 0; i--) {
+      const l = doc.layers[i];
+      if (l.visible && l.type === 'text' && isPointInTransform(docPt, l.transform, 8 / zoom)) {
+        useStudioStore.getState().selectLayer(l.id);
+        setEditingTextLayerId(l.id);
+        return;
+      }
+    }
+  };
+
+  if (!doc) return null;
+
+  const { ox, oy } = getDocOriginInViewport();
+  const backdropClass =
+    preferences.canvasBackdrop === 'plum-dark'
+      ? 'bg-[#29243A]'
+      : preferences.canvasBackdrop === 'light'
+        ? 'bg-[#FAF8FF]'
+        : 'bg-[#F1EDF8]';
+
+  const cursorClass =
+    spacePressed || activeTool === 'hand'
+      ? 'cursor-grab'
+      : activeTool === 'zoom'
+        ? 'cursor-zoom-in'
+        : isDrawingTool(activeTool)
+          ? 'cursor-none'
+          : activeTool === 'eyedropper' ||
+              activeTool === 'select-rect' ||
+              activeTool === 'select-ellipse' ||
+              activeTool === 'select-lasso' ||
+              activeTool === 'pen' ||
+              activeTool === 'rect' ||
+              activeTool === 'ellipse' ||
+              activeTool === 'polygon' ||
+              activeTool === 'line'
+            ? 'cursor-crosshair'
+            : activeTool === 'text'
+              ? 'cursor-text'
+              : 'cursor-default';
+
+  const editingTextLayer = editingTextLayerId
+    ? doc.layers.find((l) => l.id === editingTextLayerId && l.type === 'text')
+    : null;
+
+  return (
+    <div
+      ref={containerRef}
+      onWheel={handleWheel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={() => {
+        setHoverDoc(null);
+        useStudioStore.getState().setCursorPos(null);
+      }}
+      onDoubleClick={handleDoubleClick}
+      className={`relative flex-1 overflow-hidden select-none touch-none ${backdropClass} ${cursorClass}`}
+    >
+      {/* Rendered Document Canvas */}
+      <canvas
+        ref={docCanvasRef}
+        style={{
+          position: 'absolute',
+          left: `${ox}px`,
+          top: `${oy}px`,
+          width: `${doc.width * zoom}px`,
+          height: `${doc.height * zoom}px`,
+          imageRendering: zoom >= 3 ? 'pixelated' : 'auto',
+        }}
+        className="shadow-[0_12px_40px_rgba(41,36,58,0.14)] ring-1 ring-[#E8E1F0]"
+      />
+
+      {/* Interactive Overlay Canvas (Rulers, Grid, Guides, Handles, Marching Ants, Cursor) */}
+      <canvas
+        ref={overlayCanvasRef}
+        style={{ width: '100%', height: '100%' }}
+        className="pointer-events-none absolute inset-0"
+      />
+
+      {/* Inline Text Editor Overlay */}
+      {editingTextLayer && editingTextLayer.type === 'text' && (
+        <textarea
+          autoFocus
+          value={editingTextLayer.text.content}
+          onChange={(e) =>
+            useStudioStore.getState().updateLayer(editingTextLayer.id, {
+              text: { ...editingTextLayer.text, content: e.target.value },
+            })
+          }
+          onBlur={() => {
+            useStudioStore.getState().commitHistory('Edit Text');
+            setEditingTextLayerId(null);
+          }}
+          style={{
+            position: 'absolute',
+            left: `${ox + editingTextLayer.transform.x * zoom}px`,
+            top: `${oy + editingTextLayer.transform.y * zoom}px`,
+            width: `${Math.max(140, editingTextLayer.transform.width * zoom)}px`,
+            minHeight: `${Math.max(48, editingTextLayer.transform.height * zoom)}px`,
+            fontSize: `${Math.max(12, editingTextLayer.text.fontSize * zoom)}px`,
+            fontFamily: editingTextLayer.text.fontFamily,
+            fontWeight: editingTextLayer.text.fontWeight,
+            lineHeight: editingTextLayer.text.lineHeight,
+            color: editingTextLayer.text.color,
+            textAlign: editingTextLayer.text.align,
+          }}
+          className="z-20 resize rounded border-2 border-[#7148C9] bg-white/85 p-1 outline-none backdrop-blur-xs"
+        />
+      )}
+
+      {/* Floating Pen Path Action Strip */}
+      {activeTool === 'pen' && penPoints.length > 0 && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#E8E1F0] bg-white px-3 py-1.5 shadow-md"
+        >
+          <span className="text-xs font-medium text-[#29243A] tabular-nums">
+            {penPoints.length} point{penPoints.length > 1 ? 's' : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => finishPenPath(true)}
+            disabled={penPoints.length < 3}
+            className="rounded bg-[#7148C9] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#5A35AA] disabled:opacity-40 whitespace-nowrap"
+          >
+            Close Path
+          </button>
+          <button
+            type="button"
+            onClick={() => finishPenPath(false)}
+            disabled={penPoints.length < 2}
+            className="rounded bg-[#F3EEFF] px-2.5 py-1 text-xs font-medium text-[#7148C9] hover:bg-[#E9DEFF] disabled:opacity-40 whitespace-nowrap"
+          >
+            Finish Open
+          </button>
+          <button
+            type="button"
+            onClick={() => setPenPoints([])}
+            className="rounded px-2 py-1 text-xs text-[#81798F] hover:bg-[#FAF8FF]"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* Floating Crop Confirmation Strip */}
+      {activeTool === 'crop' && cropRect && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[#E8E1F0] bg-white px-3.5 py-2 shadow-md"
+        >
+          <span className="font-mono text-xs text-[#29243A] tabular-nums">
+            Crop {cropRect.width} × {cropRect.height} px
+          </span>
+          <button
+            type="button"
+            onClick={() => useStudioStore.getState().cropDocument(cropRect)}
+            className="flex items-center gap-1 rounded bg-[#7148C9] px-3 py-1 text-xs font-medium text-white hover:bg-[#5A35AA] whitespace-nowrap"
+          >
+            <Check className="h-3.5 w-3.5" /> Apply Crop
+          </button>
+          <button
+            type="button"
+            onClick={() => useStudioStore.getState().setActiveTool('move')}
+            className="flex items-center gap-1 rounded border border-[#E8E1F0] px-2.5 py-1 text-xs text-[#29243A] hover:bg-[#FAF8FF] whitespace-nowrap"
+          >
+            <X className="h-3.5 w-3.5" /> Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
