@@ -185,3 +185,191 @@ export const TopMenuBar: React.FC = () => {
                     </>
                   )}
                   {key === 'edit' && (
+                    <>
+                      <MenuItem label="Undo" shortcut="Ctrl+Z" disabled={!canUndo} onClick={() => runAction(() => void useStudioStore.getState().undo())} />
+                      <MenuItem label="Redo" shortcut="Ctrl+Y" disabled={!canRedo} onClick={() => runAction(() => void useStudioStore.getState().redo())} />
+                      <MenuDivider />
+                      <MenuItem label="Fill Selection with Primary" onClick={() => runAction(() => useStudioStore.getState().fillSelectedPixels(useStudioStore.getState().primaryColor))} />
+                      <MenuItem label="Clear Selection Pixels" disabled={!selection} onClick={() => runAction(() => useStudioStore.getState().clearSelectedPixels())} />
+                      <MenuItem label="Invert Selection" disabled={!selection} onClick={() => runAction(() => useStudioStore.getState().invertActiveSelection())} />
+                      <MenuItem label="Deselect" shortcut="Ctrl+D" disabled={!selection} onClick={() => runAction(() => useStudioStore.getState().clearSelection())} />
+                      <MenuDivider />
+                      <MenuItem label="Flip Layer Horizontal" onClick={() => runAction(() => useStudioStore.getState().flipActiveLayer('horizontal'))} />
+                      <MenuItem label="Flip Layer Vertical" onClick={() => runAction(() => useStudioStore.getState().flipActiveLayer('vertical'))} />
+                      <MenuItem label="Rotate Layer 90° CW" onClick={() => runAction(() => useStudioStore.getState().rotateActiveLayer(90))} />
+                    </>
+                  )}
+                  {key === 'layer' && (
+                    <>
+                      <MenuItem label="New Paint Layer" onClick={() => runAction(() => useStudioStore.getState().addRasterLayer())} />
+                      <MenuItem label="New Text Layer" onClick={() => runAction(() => useStudioStore.getState().addTextLayer(doc.width / 2 - 140, doc.height / 2 - 30, 'New Heading'))} />
+                      <MenuItem label="New Adjustment Layer" onClick={() => runAction(() => useStudioStore.getState().addAdjustmentLayer('Color Adjustment'))} />
+                      <MenuDivider />
+                      <MenuItem label="Duplicate Active Layer" disabled={!activeLayerId} onClick={() => runAction(() => activeLayerId && useStudioStore.getState().duplicateLayer(activeLayerId))} />
+                      <MenuItem label="Group Selected Layers" onClick={() => runAction(() => useStudioStore.getState().groupSelectedLayers())} />
+                      <MenuItem label="Merge Down" disabled={!activeLayerId} onClick={() => runAction(() => activeLayerId && useStudioStore.getState().mergeLayerDown(activeLayerId))} />
+                      <MenuDivider />
+                      <MenuItem label="Delete Active Layer" disabled={!activeLayerId} onClick={() => runAction(() => activeLayerId && useStudioStore.getState().deleteLayer(activeLayerId))} />
+                    </>
+                  )}
+                  {key === 'view' && (
+                    <>
+                      <MenuItem label="Zoom In" shortcut="+" onClick={() => runAction(() => useStudioStore.getState().setZoom(useStudioStore.getState().zoom * 1.25))} />
+                      <MenuItem label="Zoom Out" shortcut="-" onClick={() => runAction(() => useStudioStore.getState().setZoom(useStudioStore.getState().zoom / 1.25))} />
+                      <MenuItem label="Fit Canvas to Screen" shortcut="Ctrl+0" onClick={() => runAction(() => useStudioStore.getState().resetViewport())} />
+                      <MenuItem label="Actual Size (100%)" shortcut="Ctrl+1" onClick={() => runAction(() => useStudioStore.getState().setZoom(1))} />
+                      <MenuDivider />
+                      <MenuItem label={preferences.showGrid ? 'Hide Grid' : 'Show Grid'} onClick={() => runAction(() => useStudioStore.getState().updatePreferences({ showGrid: !preferences.showGrid }))} />
+                      <MenuItem label={preferences.showRulers ? 'Hide Rulers' : 'Show Rulers'} onClick={() => runAction(() => useStudioStore.getState().updatePreferences({ showRulers: !preferences.showRulers }))} />
+                      <MenuItem label={preferences.showGuides ? 'Hide Guides' : 'Show Guides'} onClick={() => runAction(() => useStudioStore.getState().updatePreferences({ showGuides: !preferences.showGuides }))} />
+                      <MenuItem label="Clear All Guides" onClick={() => runAction(() => useStudioStore.getState().clearGuides())} />
+                    </>
+                  )}
+                  {key === 'studio' && (
+                    <>
+                      <MenuItem label="Effects & Adjustments Studio..." onClick={() => runAction(() => useStudioStore.getState().setActiveModal('effects'))} />
+                      <MenuItem label="Resize Canvas / Dimensions..." onClick={() => runAction(() => useStudioStore.getState().setActiveModal('resize-canvas'))} />
+                      <MenuItem label="Asset Library..." onClick={() => runAction(() => useStudioStore.getState().setActiveModal('assets'))} />
+                      <MenuDivider />
+                      <MenuItem label="Keyboard Shortcuts" onClick={() => runAction(() => useStudioStore.getState().setActiveModal('shortcuts'))} />
+                      <MenuItem label="Workspace Preferences..." onClick={() => runAction(() => useStudioStore.getState().setActiveModal('settings'))} />
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </nav>
+      </div>
+
+      {/* Center Zone: Editable Document Title + Clean Unboxed State */}
+      <div className="flex items-center gap-2 min-w-0">
+        {editingTitle ? (
+          <input
+            autoFocus
+            value={titleDraft}
+            onChange={(e) => setTitleDraft(e.target.value)}
+            onBlur={() => {
+              useStudioStore.getState().renameDocument(titleDraft);
+              setEditingTitle(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                useStudioStore.getState().renameDocument(titleDraft);
+                setEditingTitle(false);
+              }
+              if (e.key === 'Escape') setEditingTitle(false);
+            }}
+            className="w-48 rounded border border-[#A78BFA] bg-[#FAF8FF] px-2 py-0.5 text-center text-xs font-semibold text-[#29243A]"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setTitleDraft(doc.name);
+              setEditingTitle(true);
+            }}
+            title="Click to rename document"
+            className="truncate max-w-[220px] rounded px-2 py-1 text-xs font-semibold text-[#29243A] hover:bg-[#FAF8FF]"
+          >
+            {doc.name}
+          </button>
+        )}
+        <span className="hidden sm:inline text-[11px] text-[#81798F] tabular-nums whitespace-nowrap">
+          {doc.width} × {doc.height} · {isDirty ? 'Unsaved' : 'Saved'}
+        </span>
+      </div>
+
+      {/* Right Zone: Undo/Redo, Save, Assets, Fullscreen, Export */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => void useStudioStore.getState().undo()}
+          disabled={!canUndo}
+          title="Undo (Ctrl+Z)"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-[#29243A] hover:bg-[#F3EEFF] disabled:opacity-35 transition-colors"
+        >
+          <Undo2 className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => void useStudioStore.getState().redo()}
+          disabled={!canRedo}
+          title="Redo (Ctrl+Y)"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-[#29243A] hover:bg-[#F3EEFF] disabled:opacity-35 transition-colors"
+        >
+          <Redo2 className="h-4 w-4" />
+        </button>
+
+        <div className="mx-1 h-4 w-px bg-[#E8E1F0]" />
+
+        <button
+          type="button"
+          onClick={() => useStudioStore.getState().setActiveModal('assets')}
+          title="Asset Library"
+          className="hidden lg:flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#29243A] hover:bg-[#F3EEFF] transition-colors whitespace-nowrap"
+        >
+          <FolderOpen className="h-3.5 w-3.5 text-[#7148C9]" />
+          Assets
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void useStudioStore.getState().saveCurrentProject()}
+          title="Save Project (Ctrl+S)"
+          className="flex items-center gap-1.5 rounded-md border border-[#E8E1F0] bg-[#FAF8FF] px-2.5 py-1 text-xs font-medium text-[#29243A] hover:bg-[#F3EEFF] transition-colors whitespace-nowrap"
+        >
+          <Save className="h-3.5 w-3.5 text-[#7148C9]" />
+          Save
+        </button>
+
+        <button
+          type="button"
+          onClick={() => useStudioStore.getState().toggleFullscreen()}
+          title="Toggle Fullscreen"
+          className="hidden sm:flex h-7 w-7 items-center justify-center rounded-md text-[#81798F] hover:bg-[#F3EEFF] hover:text-[#29243A] transition-colors"
+        >
+          {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => useStudioStore.getState().setActiveModal('publish-post')}
+          title="Publish Canvas to Creative Showcase"
+          className="hidden sm:flex items-center gap-1.5 rounded-md border border-[#FBCFE8] bg-[#FFF0F7] px-2.5 py-1 text-xs font-semibold text-[#E11D74] hover:bg-[#FCE0F1] transition-colors whitespace-nowrap"
+        >
+          <Send className="h-3.5 w-3.5" />
+          Publish
+        </button>
+
+        <button
+          type="button"
+          onClick={() => useStudioStore.getState().setActiveModal('export')}
+          className="flex items-center gap-1.5 rounded-md bg-gradient-to-r from-[#7C3AED] via-[#C026D3] to-[#E11D74] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95 transition-opacity whitespace-nowrap"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export
+        </button>
+      </div>
+    </header>
+  );
+};
+
+const MenuItem: React.FC<{
+  label: string;
+  shortcut?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}> = ({ label, shortcut, disabled, onClick }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-[#29243A] hover:bg-[#F3EEFF] hover:text-[#7148C9] disabled:opacity-40 disabled:hover:bg-transparent"
+  >
+    <span>{label}</span>
+    {shortcut && <span className="font-mono text-[10px] text-[#81798F]">{shortcut}</span>}
+  </button>
+);
+
+const MenuDivider: React.FC = () => <div className="my-1 h-px bg-[#E8E1F0]" />;
