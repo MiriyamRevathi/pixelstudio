@@ -130,3 +130,135 @@ function applyAdjustmentLayerToComposite(
   targetCtx.globalAlpha = opacity;
   targetCtx.globalCompositeOperation = 'source-over';
   targetCtx.drawImage(snap, 0, 0);
+  targetCtx.restore();
+}
+
+export function renderDocumentToCanvas(
+  canvas: HTMLCanvasElement,
+  doc: StudioDocument,
+  options: RenderOptions = {}
+): void {
+  const {
+    drawCheckerboard: useChecker = false,
+    includeBackground = true,
+    backgroundColorOverride,
+    previewLayerId,
+    previewAdjustments,
+  } = options;
+
+  if (canvas.width !== doc.width || canvas.height !== doc.height) {
+    canvas.width = Math.max(1, Math.round(doc.width));
+    canvas.height = Math.max(1, Math.round(doc.height));
+  }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, doc.width, doc.height);
+
+  if (useChecker && (doc.background.type === 'transparent' || !includeBackground)) {
+    drawCheckerboard(ctx, doc.width, doc.height, 16);
+  }
+
+  if (includeBackground) {
+    if (backgroundColorOverride) {
+      ctx.fillStyle = backgroundColorOverride;
+      ctx.fillRect(0, 0, doc.width, doc.height);
+    } else if (doc.background.type === 'solid') {
+      ctx.fillStyle = doc.background.color;
+      ctx.fillRect(0, 0, doc.width, doc.height);
+    } else if (doc.background.type === 'gradient' && doc.background.gradient) {
+      ctx.fillStyle = createCanvasGradient(ctx, doc.background.gradient, 0, 0, doc.width, doc.height);
+      ctx.fillRect(0, 0, doc.width, doc.height);
+    }
+  }
+
+  for (const layer of doc.layers) {
+    if (layer.type === 'group') continue;
+    if (!isLayerEffectivelyVisible(layer, doc.layers)) continue;
+
+    const effectiveOpacity = getEffectiveOpacity(layer, doc.layers);
+    if (effectiveOpacity <= 0) continue;
+
+    if (layer.type === 'adjustment') {
+      const adj =
+        previewLayerId === layer.id && previewAdjustments
+          ? previewAdjustments
+          : layer.adjustments;
+      applyAdjustmentLayerToComposite(ctx, doc.width, doc.height, adj, effectiveOpacity);
+      continue;
+    }
+
+    const activeAdj =
+      previewLayerId === layer.id && previewAdjustments
+        ? previewAdjustments
+        : layer.adjustments;
+
+    ctx.save();
+    ctx.globalAlpha = effectiveOpacity;
+    ctx.globalCompositeOperation = layer.blendMode;
+
+    // Layer Glow
+    if (layer.effects.glow?.enabled) {
+      ctx.shadowColor = hexToRgbaString(layer.effects.glow.color, layer.effects.glow.opacity);
+      ctx.shadowBlur = layer.effects.glow.blur;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    } else if (layer.effects.dropShadow?.enabled) {
+      ctx.shadowColor = hexToRgbaString(
+        layer.effects.dropShadow.color,
+        layer.effects.dropShadow.opacity
+      );
+      ctx.shadowBlur = layer.effects.dropShadow.blur;
+      ctx.shadowOffsetX = layer.effects.dropShadow.offsetX;
+      ctx.shadowOffsetY = layer.effects.dropShadow.offsetY;
+    }
+
+    const { width, height } = applyLayerTransform(ctx, layer);
+    renderSingleLayerContent(ctx, layer, width, height, activeAdj);
+
+    ctx.restore();
+  }
+}
+
+export function renderDocumentThumbnail(doc: StudioDocument, maxDim = 320): string {
+  const full = document.createElement('canvas');
+  full.width = doc.width;
+  full.height = doc.height;
+  renderDocumentToCanvas(full, doc, { drawCheckerboard: true, includeBackground: true });
+
+  const scale = Math.min(1, maxDim / Math.max(doc.width, doc.height));
+  const thumb = document.createElement('canvas');
+  thumb.width = Math.max(1, Math.round(doc.width * scale));
+  thumb.height = Math.max(1, Math.round(doc.height * scale));
+  const tctx = thumb.getContext('2d');
+  if (tctx) {
+    tctx.drawImage(full, 0, 0, thumb.width, thumb.height);
+  }
+  return thumb.toDataURL('image/png');
+}
+
+export function renderLayerThumbnail(layer: Layer, docWidth: number, docHeight: number): string {
+  const size = 40;
+  const thumb = document.createElement('canvas');
+  thumb.width = size;
+  thumb.height = size;
+  const ctx = thumb.getContext('2d');
+  if (!ctx) return '';
+
+  drawCheckerboard(ctx, size, size, 8);
+  const scale = Math.min((size - 4) / Math.max(1, docWidth), (size - 4) / Math.max(1, docHeight));
+  const offsetX = (size - docWidth * scale) / 2;
+  const offsetY = (size - docHeight * scale) / 2;
+
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+  ctx.scale(scale, scale);
+
+  if (layer.type !== 'group' && layer.type !== 'adjustment') {
+    const { width, height } = applyLayerTransform(ctx, layer);
+    renderSingleLayerContent(ctx, layer, width, height, layer.adjustments);
+  }
+  ctx.restore();
+  return thumb.toDataURL('image/png');
+}
