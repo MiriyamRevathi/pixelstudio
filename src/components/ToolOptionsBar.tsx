@@ -129,3 +129,134 @@ export const ToolOptionsBar: React.FC = () => {
 
         {isShape && (
           <>
+            <label className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-[#81798F]">Fill</span>
+              <select
+                value={shape.fillType}
+                onChange={(e) =>
+                  useStudioStore
+                    .getState()
+                    .updateShapeSettings({ fillType: e.target.value as 'none' | 'solid' | 'gradient' })
+                }
+                className="rounded border border-[#E8E1F0] bg-white px-2 py-0.5 text-xs"
+              >
+                <option value="solid">Solid</option>
+                <option value="gradient">Gradient</option>
+                <option value="none">None</option>
+              </select>
+              {shape.fillType === 'solid' && (
+                <input
+                  type="color"
+                  value={shape.fillColor}
+                  onChange={(e) => useStudioStore.getState().updateShapeSettings({ fillColor: e.target.value })}
+                  className="h-5 w-6 cursor-pointer rounded border border-[#E8E1F0] bg-white"
+                />
+              )}
+            </label>
+
+            <label className="flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shape.strokeEnabled}
+                onChange={(e) =>
+                  useStudioStore.getState().updateShapeSettings({ strokeEnabled: e.target.checked })
+                }
+                className="accent-[#7148C9]"
+              />
+              <span className="text-[#81798F]">Stroke</span>
+              <input
+                type="color"
+                value={shape.strokeColor}
+                onChange={(e) => useStudioStore.getState().updateShapeSettings({ strokeColor: e.target.value })}
+                className="h-5 w-6 cursor-pointer rounded border border-[#E8E1F0] bg-white"
+              />
+              <input
+                type="number"
+                min={1}
+                max={80}
+                value={shape.strokeWidth}
+                onChange={(e) =>
+                  useStudioStore.getState().updateShapeSettings({ strokeWidth: Math.max(1, Number(e.target.value)) })
+                }
+                className="w-12 rounded border border-[#E8E1F0] bg-white px-1.5 py-0.5 font-mono text-xs tabular-nums"
+              />
+            </label>
+
+            {activeTool === 'rect' && (
+              <label className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-[#81798F]">Radius</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={shape.cornerRadius}
+                  onChange={(e) =>
+                    useStudioStore
+                      .getState()
+                      .updateShapeSettings({ cornerRadius: Math.max(0, Number(e.target.value)) })
+                  }
+                  className="w-14 rounded border border-[#E8E1F0] bg-white px-1.5 py-0.5 font-mono text-xs tabular-nums"
+                />
+              </label>
+            )}
+
+            {activeTool === 'polygon' && (
+              <label className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-[#81798F]">Sides</span>
+                <input
+                  type="number"
+                  min={3}
+                  max={16}
+                  value={shape.polygonSides}
+                  onChange={(e) =>
+                    useStudioStore
+                      .getState()
+                      .updateShapeSettings({ polygonSides: Math.max(3, Math.min(16, Number(e.target.value))) })
+                  }
+                  className="w-12 rounded border border-[#E8E1F0] bg-white px-1.5 py-0.5 font-mono text-xs tabular-nums"
+                />
+              </label>
+            )}
+          </>
+        )}
+
+        {activeTool === 'text' && (
+          <>
+            <select
+              value={text.fontFamily}
+              onChange={(e) => useStudioStore.getState().updateTextSettings({ fontFamily: e.target.value })}
+              className="rounded border border-[#E8E1F0] bg-white px-2 py-1 text-xs"
+            >
+              {LOCAL_FONT_FAMILIES.map((f) => (
+                <option key={f.label} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-[#81798F]">Size</span>
+              <input
+                type="number"
+                min={8}
+                max={360}
+                value={text.fontSize}
+                onChange={(e) =>
+                  useStudioStore.getState().updateTextSettings({ fontSize: Math.max(8, Number(e.target.value)) })
+                }
+                className="w-14 rounded border border-[#E8E1F0] bg-white px-1.5 py-0.5 font-mono text-xs tabular-nums"
+              />
+            </label>
+            <select
+              value={text.fontWeight}
+              onChange={(e) => useStudioStore.getState().updateTextSettings({ fontWeight: Number(e.target.value) })}
+              className="rounded border border-[#E8E1F0] bg-white px-2 py-0.5 text-xs"
+            >
+              <option value={400}>Regular</option>
+              <option value={500}>Medium</option>
+              <option value={600}>SemiBold</option>
+              <option value={700}>Bold</option>
+              <option value={800}>ExtraBold</option>
+            </select>
+            <span className="text-[#81798F] whitespace-nowrap">Click canvas to add text</span>
+          </>
+        )}
