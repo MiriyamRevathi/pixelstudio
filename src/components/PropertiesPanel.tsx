@@ -433,3 +433,221 @@ export const PropertiesPanel: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={layer.vector.strokeEnabled}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(
+                          layer.id,
+                          { vector: { ...layer.vector, strokeEnabled: e.target.checked } },
+                          'Toggle Stroke'
+                        )
+                      }
+                      className="accent-[#7148C9]"
+                    />
+                    <span>Stroke</span>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={layer.vector.strokeColor}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          vector: { ...layer.vector, strokeColor: e.target.value },
+                        })
+                      }
+                      className="h-6 w-7 cursor-pointer rounded border border-[#E8E1F0]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={80}
+                      value={layer.vector.strokeWidth}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          vector: { ...layer.vector, strokeWidth: Math.max(1, Number(e.target.value)) },
+                        })
+                      }
+                      className="w-12 rounded border border-[#E8E1F0] px-1.5 py-0.5 font-mono text-xs tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {layer.vector.kind === 'rect' && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-[#81798F] w-14">Radius</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={160}
+                      value={layer.vector.cornerRadius ?? 0}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          vector: { ...layer.vector, cornerRadius: Number(e.target.value) },
+                        })
+                      }
+                      className="studio-slider flex-1"
+                    />
+                    <span className="font-mono text-[11px] tabular-nums">
+                      {layer.vector.cornerRadius ?? 0}
+                    </span>
+                  </div>
+                )}
+
+                {layer.vector.kind === 'polygon' && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-[#81798F] w-14">Sides</span>
+                    <input
+                      type="range"
+                      min={3}
+                      max={12}
+                      value={layer.vector.sides ?? 6}
+                      onChange={(e) => {
+                        const sides = Number(e.target.value);
+                        const pts = buildPolygonPoints(
+                          layer.transform.width,
+                          layer.transform.height,
+                          sides,
+                          layer.vector.starInnerRatio
+                        );
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          vector: { ...layer.vector, sides, points: pts },
+                        });
+                      }}
+                      className="studio-slider flex-1"
+                    />
+                    <span className="font-mono text-[11px] tabular-nums">{layer.vector.sides ?? 6}</span>
+                  </div>
+                )}
+
+                {layer.vector.points && layer.vector.points.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => useStudioStore.getState().setActiveTool('node-edit')}
+                    className="flex w-full items-center justify-center gap-1.5 rounded border border-[#E8E1F0] bg-[#FAF8FF] py-1.5 text-xs font-medium text-[#7148C9] hover:bg-[#F3EEFF]"
+                  >
+                    <Spline className="h-3.5 w-3.5" /> Edit Vector Nodes on Canvas
+                  </button>
+                )}
+              </div>
+            </Section>
+          )}
+
+          {/* Non-Destructive Layer Adjustments */}
+          {(layer.type === 'adjustment' || layer.type === 'image' || layer.type === 'raster') && (
+            <Section
+              title={layer.type === 'adjustment' ? 'Adjustment Stack' : 'Image Adjustments'}
+              rightAction={
+                <button
+                  type="button"
+                  onClick={() =>
+                    useStudioStore
+                      .getState()
+                      .updateLayer(layer.id, { adjustments: { ...DEFAULT_ADJUSTMENTS } } as Partial<Layer>, 'Reset Adjustments')
+                  }
+                  title="Reset Adjustments"
+                  className="text-[10px] text-[#7148C9] hover:underline flex items-center gap-0.5"
+                >
+                  <RotateCcw className="h-3 w-3" /> Reset
+                </button>
+              }
+            >
+              <div className="space-y-2">
+                <SliderRow
+                  label="Brightness"
+                  min={-100}
+                  max={100}
+                  value={layer.adjustments?.brightness ?? 0}
+                  onChange={(v) => updateAdj({ brightness: v })}
+                />
+                <SliderRow
+                  label="Contrast"
+                  min={-100}
+                  max={100}
+                  value={layer.adjustments?.contrast ?? 0}
+                  onChange={(v) => updateAdj({ contrast: v })}
+                />
+                <SliderRow
+                  label="Saturation"
+                  min={-100}
+                  max={100}
+                  value={layer.adjustments?.saturation ?? 0}
+                  onChange={(v) => updateAdj({ saturation: v })}
+                />
+                <SliderRow
+                  label="Hue"
+                  min={-180}
+                  max={180}
+                  value={layer.adjustments?.hue ?? 0}
+                  suffix="°"
+                  onChange={(v) => updateAdj({ hue: v })}
+                />
+                <SliderRow
+                  label="Blur"
+                  min={0}
+                  max={30}
+                  value={layer.adjustments?.blur ?? 0}
+                  suffix="px"
+                  onChange={(v) => updateAdj({ blur: v })}
+                />
+                <SliderRow
+                  label="Grayscale"
+                  min={0}
+                  max={100}
+                  value={layer.adjustments?.grayscale ?? 0}
+                  suffix="%"
+                  onChange={(v) => updateAdj({ grayscale: v })}
+                />
+                <button
+                  type="button"
+                  onClick={() => useStudioStore.getState().setActiveModal('effects')}
+                  className="mt-1 flex w-full items-center justify-center gap-1.5 rounded bg-[#F3EEFF] py-1.5 text-xs font-medium text-[#7148C9] hover:bg-[#E9DEFF]"
+                >
+                  <Sliders className="h-3.5 w-3.5" /> Open Full Effects Studio
+                </button>
+              </div>
+            </Section>
+          )}
+
+          {/* Layer Styles: Drop Shadow & Glow */}
+          {layer.type !== 'group' && layer.type !== 'adjustment' && (
+            <Section title="Layer Styles">
+              <div className="space-y-2.5">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(layer.effects.dropShadow?.enabled)}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(
+                          layer.id,
+                          {
+                            effects: {
+                              ...layer.effects,
+                              dropShadow: {
+                                color: layer.effects.dropShadow?.color ?? '#29243A',
+                                opacity: layer.effects.dropShadow?.opacity ?? 0.28,
+                                blur: layer.effects.dropShadow?.blur ?? 18,
+                                offsetX: layer.effects.dropShadow?.offsetX ?? 0,
+                                offsetY: layer.effects.dropShadow?.offsetY ?? 10,
+                                enabled: e.target.checked,
+                              },
+                            },
+                          },
+                          'Toggle Drop Shadow'
+                        )
+                      }
+                      className="accent-[#7148C9]"
+                    />
+                    <span>Drop Shadow</span>
+                  </span>
+                  {layer.effects.dropShadow?.enabled && (
+                    <input
+                      type="color"
+                      value={layer.effects.dropShadow.color}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          effects: {
+                            ...layer.effects,
+                            dropShadow: { ...layer.effects.dropShadow!, color: e.target.value },
+                          },
+                        })
+                      }
+                      className="h-5 w-6 rounded border border-[#E8E1F0]"
