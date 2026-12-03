@@ -651,3 +651,221 @@ export const PropertiesPanel: React.FC = () => {
                         })
                       }
                       className="h-5 w-6 rounded border border-[#E8E1F0]"
+                    />
+                  )}
+                </label>
+
+                {layer.effects.dropShadow?.enabled && (
+                  <div className="space-y-1.5 pl-4">
+                    <SliderRow
+                      label="Blur"
+                      min={0}
+                      max={60}
+                      value={layer.effects.dropShadow.blur}
+                      onChange={(v) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          effects: {
+                            ...layer.effects,
+                            dropShadow: { ...layer.effects.dropShadow!, blur: v },
+                          },
+                        })
+                      }
+                    />
+                    <SliderRow
+                      label="Offset Y"
+                      min={-40}
+                      max={60}
+                      value={layer.effects.dropShadow.offsetY}
+                      onChange={(v) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          effects: {
+                            ...layer.effects,
+                            dropShadow: { ...layer.effects.dropShadow!, offsetY: v },
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                )}
+
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(layer.effects.glow?.enabled)}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(
+                          layer.id,
+                          {
+                            effects: {
+                              ...layer.effects,
+                              glow: {
+                                color: layer.effects.glow?.color ?? '#A78BFA',
+                                opacity: layer.effects.glow?.opacity ?? 0.65,
+                                blur: layer.effects.glow?.blur ?? 24,
+                                enabled: e.target.checked,
+                              },
+                            },
+                          },
+                          'Toggle Outer Glow'
+                        )
+                      }
+                      className="accent-[#7148C9]"
+                    />
+                    <span>Outer Glow</span>
+                  </span>
+                  {layer.effects.glow?.enabled && (
+                    <input
+                      type="color"
+                      value={layer.effects.glow.color}
+                      onChange={(e) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          effects: {
+                            ...layer.effects,
+                            glow: { ...layer.effects.glow!, color: e.target.value },
+                          },
+                        })
+                      }
+                      className="h-5 w-6 rounded border border-[#E8E1F0]"
+                    />
+                  )}
+                </label>
+
+                {layer.effects.glow?.enabled && (
+                  <div className="pl-4">
+                    <SliderRow
+                      label="Radius"
+                      min={4}
+                      max={72}
+                      value={layer.effects.glow.blur}
+                      onChange={(v) =>
+                        useStudioStore.getState().updateLayer(layer.id, {
+                          effects: {
+                            ...layer.effects,
+                            glow: { ...layer.effects.glow!, blur: v },
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+            </Section>
+          )}
+        </>
+      )}
+
+      {/* Document Background */}
+      <Section title="Canvas Background">
+        <div className="flex items-center justify-between gap-2">
+          <select
+            value={doc.background.type}
+            onChange={(e) => {
+              const type = e.target.value as 'solid' | 'transparent' | 'gradient';
+              useStudioStore.getState().updateDocumentBackground({
+                type,
+                color: doc.background.color,
+                gradient:
+                  type === 'gradient'
+                    ? doc.background.gradient ?? {
+                        type: 'linear',
+                        angle: 135,
+                        stops: [
+                          { offset: 0, color: '#FAF8FF' },
+                          { offset: 1, color: '#E9DEFF' },
+                        ],
+                      }
+                    : doc.background.gradient,
+              });
+            }}
+            className="flex-1 rounded border border-[#E8E1F0] bg-white px-2 py-1 text-xs"
+          >
+            <option value="solid">Solid Color</option>
+            <option value="transparent">Transparent</option>
+            <option value="gradient">Gradient</option>
+          </select>
+
+          {doc.background.type === 'solid' && (
+            <input
+              type="color"
+              value={doc.background.color}
+              onChange={(e) =>
+                useStudioStore
+                  .getState()
+                  .updateDocumentBackground({ ...doc.background, color: e.target.value })
+              }
+              className="h-7 w-9 cursor-pointer rounded border border-[#E8E1F0]"
+            />
+          )}
+        </div>
+      </Section>
+    </div>
+  );
+};
+
+const Section: React.FC<{
+  title: string;
+  rightAction?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, rightAction, children }) => (
+  <div className="border-b border-[#E8E1F0] pb-3.5 last:border-b-0">
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-[11px] font-semibold text-[#81798F]">{title}</h3>
+      {rightAction}
+    </div>
+    {children}
+  </div>
+);
+
+const NumField: React.FC<{
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (v: number) => void;
+  onCommit?: () => void;
+}> = ({ label, value, min, max, step = 1, onChange, onCommit }) => (
+  <label className="flex items-center justify-between rounded border border-[#E8E1F0] bg-white px-2 py-1">
+    <span className="text-[11px] text-[#81798F]">{label}</span>
+    <input
+      type="number"
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(e) => {
+        const num = Number(e.target.value);
+        if (!Number.isNaN(num)) onChange(num);
+      }}
+      onBlur={onCommit}
+      className="w-16 bg-transparent text-right font-mono text-xs tabular-nums outline-none"
+    />
+  </label>
+);
+
+const SliderRow: React.FC<{
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  suffix?: string;
+  onChange: (v: number) => void;
+}> = ({ label, min, max, value, suffix = '', onChange }) => (
+  <div className="flex items-center gap-2">
+    <span className="w-16 text-[11px] text-[#81798F] shrink-0">{label}</span>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      onPointerUp={() => useStudioStore.getState().commitHistory(`Adjust ${label}`)}
+      className="studio-slider flex-1"
+    />
+    <span className="w-9 text-right font-mono text-[11px] tabular-nums">
+      {value}
+      {suffix}
+    </span>
+  </div>
+);
