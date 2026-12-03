@@ -239,3 +239,124 @@ export interface StudioDocument {
 
 export type ToolId =
   | 'move'
+  | 'select-rect'
+  | 'select-ellipse'
+  | 'select-lasso'
+  | 'crop'
+  | 'brush'
+  | 'pencil'
+  | 'soft-brush'
+  | 'hard-brush'
+  | 'airbrush'
+  | 'eraser'
+  | 'line'
+  | 'rect'
+  | 'ellipse'
+  | 'polygon'
+  | 'pen'
+  | 'node-edit'
+  | 'text'
+  | 'eyedropper'
+  | 'hand'
+  | 'zoom';
+
+export interface BrushSettings {
+  size: number; // 1..250
+  opacity: number; // 0.01..1
+  hardness: number; // 0..1
+  flow: number; // 0.05..1
+  smoothing: number; // 0..0.92
+  pressureSize: boolean;
+  pressureOpacity: boolean;
+}
+
+export interface ShapeToolSettings {
+  fillType: 'none' | 'solid' | 'gradient';
+  fillColor: string;
+  fillGradient: GradientConfig;
+  strokeEnabled: boolean;
+  strokeColor: string;
+  strokeWidth: number;
+  cornerRadius: number;
+  polygonSides: number;
+}
+
+export interface TextToolSettings {
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number;
+  fontStyle: 'normal' | 'italic';
+  letterSpacing: number;
+  lineHeight: number;
+  align: TextAlign;
+  textTransform: TextTransformMode;
+  outlineEnabled: boolean;
+  outlineColor: string;
+  outlineWidth: number;
+}
+
+export interface StudioAsset {
+  id: string;
+  name: string;
+  folder: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  dataUrl: string;
+  createdAt: number;
+}
+
+export interface HistorySnapshot {
+  id: string;
+  label: string;
+  timestamp: number;
+  isCheckpoint: boolean;
+  document: StudioDocument;
+  // Memory-conscious delta: stores dataUrls only for raster bitmaps changed or referenced
+  bitmapDataUrls: Record<string, string>;
+}
+
+export interface ProjectMetadata {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  dpi: number;
+  layerCount: number;
+  updatedAt: number;
+  createdAt: number;
+  thumbnailDataUrl: string;
+}
+
+export interface SerializedProjectFile {
+  format: 'pixelstudio-project';
+  version: 1;
+  document: StudioDocument;
+  bitmaps: Record<string, string>;
+}
+
+export interface WorkspacePreferences {
+  showGrid: boolean;
+  gridSize: number;
+  showRulers: boolean;
+  showGuides: boolean;
+  snapToGrid: boolean;
+  snapToGuides: boolean;
+  snapToEdges: boolean;
+  autosaveEnabled: boolean;
+  autosaveIntervalSec: number;
+  canvasBackdrop: 'lavender' | 'light' | 'plum-dark';
+  maxHistoryStates: number;
+}
+
+export interface RGBColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+export interface HSLColor {
+  h: number; // 0..360
+  s: number; // 0..100
+  l: number; // 0..100
+}
